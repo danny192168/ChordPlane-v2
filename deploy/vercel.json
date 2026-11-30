@@ -1,5 +1,6 @@
 {
   "rewrites": [
-    { "source": "/s/:token*", "destination": "/viewer/index.html" }
+    { "source": "/s/:token*", "destination": "/viewer/index.html" },
+    { "source": "/l/:token*", "destination": "/open-live/index.html" }
   ]
 }

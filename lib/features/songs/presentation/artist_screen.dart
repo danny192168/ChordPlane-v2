@@ -90,9 +90,18 @@ class ArtistScreen extends ConsumerWidget {
                     ),
                     itemBuilder: (context, index) {
                       final item = items[index];
+                      final query = Uri(
+                        queryParameters: {
+                          'collection': 'artist',
+                          'slug': slug,
+                          if (favoritesOnly) 'filter': 'favorites',
+                          if (savedOnly) 'filter': 'saved',
+                        },
+                      ).query;
                       return SongTile(
                         item: item,
-                        onTap: () => context.push('/song/${item.song.id}'),
+                        onTap: () =>
+                            context.push('/song/${item.song.id}?$query'),
                       );
                     },
                   ),

@@ -17,6 +17,8 @@ import '../../community/data/community_api.dart';
 import '../../community/data/community_providers.dart';
 import '../../community/data/published_feed.dart';
 import '../../community/presentation/publish_song_sheet.dart';
+import '../../community/presentation/song_rating_sheet.dart';
+import '../../setlists/data/setlist_repository.dart';
 import '../../sharing/share_service.dart';
 import '../../sharing/share_sheet.dart';
 import '../data/song_providers.dart';
@@ -24,17 +26,134 @@ import '../data/song_repository.dart';
 import 'widgets/chord_sheets.dart';
 import 'widgets/song_sheet.dart';
 
-class SongViewerScreen extends ConsumerStatefulWidget {
-  const SongViewerScreen({super.key, required this.songId});
+/// Opens a song. When the caller also passes a collection, the viewer becomes
+/// a horizontal pager so the next song in that artist or setlist slides in.
+class SongViewerScreen extends ConsumerWidget {
+  const SongViewerScreen({
+    super.key,
+    required this.songId,
+    this.collection,
+    this.artistSlug,
+    this.artistFilter,
+    this.setlistId,
+  });
 
   final String songId;
 
+  /// `artist` or `setlist`. Null keeps the single-song deep-link behaviour.
+  final String? collection;
+  final String? artistSlug;
+  final String? artistFilter;
+  final String? setlistId;
+
   @override
-  ConsumerState<SongViewerScreen> createState() => _SongViewerScreenState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ids = _collectionSongIds(ref);
+    if (ids == null || ids.length < 2 || !ids.contains(songId)) {
+      return _SongPage(songId: songId);
+    }
+    return _SongPager(initialSongId: songId, songIds: ids);
+  }
+
+  List<String>? _collectionSongIds(WidgetRef ref) {
+    if (collection == 'artist' && (artistSlug ?? '').isNotEmpty) {
+      final slug = artistSlug!;
+      final songs = switch (artistFilter) {
+        'favorites' => ref.watch(favoriteArtistSongsProvider(slug)).value,
+        'saved' => ref.watch(savedArtistSongsProvider(slug)).value,
+        _ => ref.watch(artistSongsProvider(slug)).value,
+      };
+      return songs?.map((item) => item.song.id).toList(growable: false);
+    }
+    if (collection == 'setlist' && (setlistId ?? '').isNotEmpty) {
+      final entries = ref.watch(setlistEntriesProvider(setlistId!)).value;
+      return entries?.map((entry) => entry.song.id).toList(growable: false);
+    }
+    return null;
+  }
 }
 
-class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
-    with SingleTickerProviderStateMixin {
+class _SongPager extends StatefulWidget {
+  const _SongPager({required this.initialSongId, required this.songIds});
+
+  final String initialSongId;
+  final List<String> songIds;
+
+  @override
+  State<_SongPager> createState() => _SongPagerState();
+}
+
+class _SongPagerState extends State<_SongPager> {
+  late final PageController _controller;
+  late int _index;
+
+  @override
+  void initState() {
+    super.initState();
+    _index = widget.songIds.indexOf(widget.initialSongId);
+    if (_index < 0) _index = 0;
+    _controller = PageController(initialPage: _index);
+  }
+
+  @override
+  void didUpdateWidget(covariant _SongPager oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A live refresh can reorder or shorten the collection while it is open.
+    // Keep the reader on the same song if it still exists.
+    final currentId = _index >= 0 && _index < oldWidget.songIds.length
+        ? oldWidget.songIds[_index]
+        : widget.initialSongId;
+    final nextIndex = widget.songIds.indexOf(currentId);
+    if (nextIndex >= 0 && nextIndex != _index) {
+      _index = nextIndex;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_controller.hasClients) _controller.jumpToPage(_index);
+      });
+    } else if (nextIndex < 0) {
+      final fallback = widget.songIds.indexOf(widget.initialSongId);
+      if (fallback >= 0 && fallback != _index) {
+        _index = fallback;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_controller.hasClients) _controller.jumpToPage(_index);
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PageView.builder(
+      controller: _controller,
+      itemCount: widget.songIds.length,
+      onPageChanged: (index) => setState(() => _index = index),
+      itemBuilder: (context, index) {
+        return _SongPage(
+          songId: widget.songIds[index],
+          active: index == _index,
+        );
+      },
+    );
+  }
+}
+
+class _SongPage extends ConsumerStatefulWidget {
+  const _SongPage({required this.songId, this.active = true});
+
+  final String songId;
+  final bool active;
+
+  @override
+  ConsumerState<_SongPage> createState() => _SongPageState();
+}
+
+class _SongPageState extends ConsumerState<_SongPage>
+    with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
   final ScrollController _scroll = ScrollController();
   final Map<int, Offset> _pointers = <int, Offset>{};
 
@@ -44,6 +163,7 @@ class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
 
   int _transpose = 0;
   bool _auto = false;
+  bool _pausedForScroll = false;
   Duration _lastTick = Duration.zero;
   double _pinchStartDistance = 0;
   double _pinchStartScale = 1;
@@ -53,10 +173,22 @@ class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
     super.initState();
     final settings = ref.read(settingsProvider);
     _fontScale = settings.textScale;
-    _speed = ref
-        .read(settingsProvider.notifier)
-        .autoscrollSpeed(widget.songId);
+    _speed = ref.read(settingsProvider.notifier).autoscrollSpeed(widget.songId);
     _ticker = createTicker(_onTick);
+  }
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void didUpdateWidget(covariant _SongPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.active) {
+      _ticker.muted = true;
+    } else if (_auto && !_pausedForScroll) {
+      _lastTick = Duration.zero;
+      _ticker.muted = false;
+    }
   }
 
   @override
@@ -95,6 +227,8 @@ class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
         _scroll.position.pixels >= _scroll.position.maxScrollExtent) {
       _scroll.jumpTo(0);
     }
+    _pausedForScroll = false;
+    _ticker.muted = false;
     _lastTick = Duration.zero;
     _ticker.start();
     WakelockPlus.enable().ignore();
@@ -103,19 +237,60 @@ class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
 
   void _stopAuto() {
     if (!_auto) return;
+    _pausedForScroll = false;
     _ticker.stop();
+    _ticker.muted = false;
     WakelockPlus.disable().ignore();
     if (mounted) setState(() => _auto = false);
   }
 
+  /// Manual drags take priority over the ticker. Pausing here (rather than
+  /// fighting the gesture) lets people scrub ahead or back, then picks up from
+  /// wherever they left the sheet.
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (!_auto) return false;
+    if (notification is ScrollStartNotification) {
+      if (notification.dragDetails != null) _pauseForUserScroll();
+    } else if (notification is ScrollUpdateNotification) {
+      if (notification.dragDetails != null) _pauseForUserScroll();
+    } else if (notification is ScrollEndNotification) {
+      _resumeAutoNow();
+    }
+    return false;
+  }
+
+  void _pauseForUserScroll() {
+    if (!_auto || _pausedForScroll) return;
+    _ticker.muted = true;
+    setState(() => _pausedForScroll = true);
+  }
+
+  /// Autoscroll used to wait 650 ms after release. That felt like a stall in
+  /// the middle of a verse, so it now resumes on the same frame the finger
+  /// lifts (or when the list reports it has stopped).
+  void _resumeAutoNow() {
+    if (!_auto) return;
+    _lastTick = Duration.zero;
+    _ticker.muted = false;
+    if (_pausedForScroll) {
+      setState(() => _pausedForScroll = false);
+    }
+  }
+
+  void _setInstrument(Instrument instrument) {
+    if (ref.read(settingsProvider).instrument == instrument) return;
+    HapticFeedback.selectionClick().ignore();
+    ref.read(settingsProvider.notifier).setInstrument(instrument);
+  }
+
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final songAsync = ref.watch(songProvider(widget.songId));
 
     return songAsync.when(
-      loading: () => const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      ),
+      loading: () =>
+          const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (error, stack) => Scaffold(
         appBar: AppBar(),
         body: Center(child: Text('Could not open song: $error')),
@@ -124,7 +299,9 @@ class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
         if (song == null) {
           return Scaffold(
             appBar: AppBar(),
-            body: const Center(child: Text('This song is no longer available.')),
+            body: const Center(
+              child: Text('This song is no longer available.'),
+            ),
           );
         }
         return _buildSong(song);
@@ -148,6 +325,14 @@ class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
     // Community rows are offline cache entries until the user taps Edit. That
     // keeps someone else's song from being changed by accident.
     final readOnlyCached = song.origin == 'community' && !song.editedLocally;
+    final remoteId = song.remoteId;
+    final community = remoteId == null
+        ? null
+        : ref.watch(communitySongProvider(remoteId)).value;
+    final ratingCount = community?.ratingCount ?? song.ratingCount;
+    final ratingAverage =
+        community?.ratingAverage ??
+        (ratingCount == 0 ? 0 : song.ratingSum / ratingCount);
 
     return Scaffold(
       appBar: AppBar(
@@ -196,93 +381,83 @@ class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
               color: isFavorite ? theme.colorScheme.error : null,
             ),
           ),
-          PopupMenuButton<String>(
-            onSelected: (value) => _onMenu(value, song),
-            itemBuilder: (context) => [
-              const PopupMenuItem(
-                value: 'edit',
-                child: ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.edit_outlined),
-                  title: Text('Edit song'),
-                ),
+          MenuAnchor(
+            alignmentOffset: const Offset(-8, 0),
+            builder: (context, controller, child) => IconButton(
+              tooltip: 'More actions',
+              onPressed: () =>
+                  controller.isOpen ? controller.close() : controller.open(),
+              icon: const Icon(Icons.more_vert),
+            ),
+            menuChildren: [
+              MenuItemButton(
+                leadingIcon: const Icon(Icons.edit_outlined),
+                onPressed: () => _onMenu('edit', song),
+                child: const Text('Edit song'),
               ),
-              PopupMenuItem(
-                value: 'youtube',
-                enabled: song.youtubeUrl.trim().isNotEmpty,
-                child: const ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.play_circle_outline),
-                  title: Text('Open YouTube'),
-                ),
+              MenuItemButton(
+                leadingIcon: const Icon(Icons.play_circle_outline),
+                onPressed: song.youtubeUrl.trim().isEmpty
+                    ? null
+                    : () => _onMenu('youtube', song),
+                child: const Text('Open YouTube'),
               ),
-              const PopupMenuItem(
-                value: 'copy',
-                child: ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.copy_all_outlined),
-                  title: Text('Copy as ChordPro'),
-                ),
+              MenuItemButton(
+                leadingIcon: const Icon(Icons.copy_all_outlined),
+                onPressed: () => _onMenu('copy', song),
+                child: const Text('Copy as ChordPro'),
               ),
-              PopupMenuItem(
-                value: 'instrument',
-                child: ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.music_note_outlined),
-                  title: Text(
-                    'Instrument: ${settings.instrument == Instrument.ukulele ? 'Ukulele' : 'Guitar'}',
+              SubmenuButton(
+                leadingIcon: const Icon(Icons.music_note_outlined),
+                menuChildren: [
+                  MenuItemButton(
+                    trailingIcon: settings.instrument == Instrument.guitar
+                        ? const Icon(Icons.check, size: 18)
+                        : null,
+                    onPressed: () => _setInstrument(Instrument.guitar),
+                    child: const Text('Guitar'),
                   ),
+                  MenuItemButton(
+                    trailingIcon: settings.instrument == Instrument.ukulele
+                        ? const Icon(Icons.check, size: 18)
+                        : null,
+                    onPressed: () => _setInstrument(Instrument.ukulele),
+                    child: const Text('Ukulele'),
+                  ),
+                ],
+                child: Text(
+                  'Instrument: ${settings.instrument == Instrument.ukulele ? 'Ukulele' : 'Guitar'}',
                 ),
               ),
               if (AppConfig.hasSupabase && !readOnlyCached) ...[
-                const PopupMenuDivider(),
-                PopupMenuItem(
-                  value: 'publish',
-                  child: ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.public),
-                    title: Text(
-                      song.remoteId == null || song.editedLocally
-                          ? 'Publish as a new song'
-                          : 'Update online version',
-                    ),
+                const Divider(height: 1),
+                MenuItemButton(
+                  leadingIcon: const Icon(Icons.public),
+                  onPressed: () => _onMenu('publish', song),
+                  child: Text(
+                    song.remoteId == null || song.editedLocally
+                        ? 'Publish as a new song'
+                        : 'Update online version',
                   ),
                 ),
                 if (song.remoteId != null && !song.editedLocally)
-                  const PopupMenuItem(
-                    value: 'unpublish',
-                    child: ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(Icons.public_off),
-                      title: Text('Remove from community'),
-                    ),
+                  MenuItemButton(
+                    leadingIcon: const Icon(Icons.public_off),
+                    onPressed: () => _onMenu('unpublish', song),
+                    child: const Text('Remove from community'),
                   ),
               ],
-              const PopupMenuDivider(),
-              const PopupMenuItem(
-                value: 'share',
-                child: ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.ios_share),
-                  title: Text('Share song'),
-                ),
+              const Divider(height: 1),
+              MenuItemButton(
+                leadingIcon: const Icon(Icons.ios_share),
+                onPressed: () => _onMenu('share', song),
+                child: const Text('Share song'),
               ),
-              const PopupMenuDivider(),
-              const PopupMenuItem(
-                value: 'delete',
-                child: ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.delete_outline),
-                  title: Text('Delete song'),
-                ),
+              const Divider(height: 1),
+              MenuItemButton(
+                leadingIcon: const Icon(Icons.delete_outline),
+                onPressed: () => _onMenu('delete', song),
+                child: const Text('Delete song'),
               ),
             ],
           ),
@@ -296,80 +471,98 @@ class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
               onPointerMove: _onPointerMove,
               onPointerUp: _onPointerEnd,
               onPointerCancel: _onPointerEnd,
-              child: ListView(
-                controller: _scroll,
-                physics: _pointers.length >= 2
-                    ? const NeverScrollableScrollPhysics()
-                    : null,
-                padding: const EdgeInsets.fromLTRB(18, 6, 18, 36),
-                children: [
-                  if (readOnlyCached)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.secondaryContainer,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.info_outline,
-                            size: 18,
-                            color: theme.colorScheme.onSecondaryContainer,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'Offline copy · read-only. Edit to make it yours.',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: theme.colorScheme.onSecondaryContainer,
+              child: NotificationListener<ScrollNotification>(
+                onNotification: _onScrollNotification,
+                child: ListView(
+                  controller: _scroll,
+                  physics: _pointers.length >= 2
+                      ? const NeverScrollableScrollPhysics()
+                      : null,
+                  padding: const EdgeInsets.fromLTRB(18, 6, 18, 36),
+                  children: [
+                    if (readOnlyCached)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.secondaryContainer,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.info_outline,
+                              size: 18,
+                              color: theme.colorScheme.onSecondaryContainer,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Community copy · read-only',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: theme.colorScheme.onSecondaryContainer,
+                                ),
                               ),
                             ),
-                          ),
-                          TextButton(
-                            onPressed: () => context.push('/editor/${song.id}'),
-                            child: const Text('Edit'),
-                          ),
-                        ],
+                            TextButton(
+                              onPressed: () =>
+                                  context.push('/editor/${song.id}'),
+                              child: const Text('Make mine'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    _SongHeader(
+                      song: song,
+                      document: document,
+                      transpose: _transpose,
+                      instrument: settings.instrument,
+                      ratingAverage: ratingAverage,
+                      ratingCount: ratingCount,
+                      onInstrumentChanged: _setInstrument,
+                      onRate: remoteId == null
+                          ? null
+                          : () => showSongRatingSheet(
+                              context,
+                              remoteId: remoteId,
+                              songTitle: song.title,
+                              average: ratingAverage,
+                              count: ratingCount,
+                              appliesToOriginal: song.editedLocally,
+                            ),
+                      onChordTap: (chord) => showChordVoicingsSheet(
+                        context,
+                        chord: chord,
+                        instrument: settings.instrument,
                       ),
                     ),
-                  _SongHeader(
-                    song: song,
-                    document: document,
-                    transpose: _transpose,
-                    onChordTap: (chord) => showChordVoicingsSheet(
-                      context,
-                      chord: chord,
-                      instrument: settings.instrument,
+                    const SizedBox(height: 8),
+                    SongSheet(
+                      document: document,
+                      fontScale: _fontScale,
+                      onChordTap: (chord) => showChordVoicingsSheet(
+                        context,
+                        chord: chord,
+                        instrument: settings.instrument,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  SongSheet(
-                    document: document,
-                    fontScale: _fontScale,
-                    onChordTap: (chord) => showChordVoicingsSheet(
-                      context,
-                      chord: chord,
-                      instrument: settings.instrument,
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  Center(
-                    child: Text(
-                      _transpose == 0
-                          ? 'Original key'
-                          : 'Transposed ${_signed(_transpose)} semitones',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: theme.colorScheme.onSurfaceVariant.withValues(
-                          alpha: 0.65,
+                    const SizedBox(height: 28),
+                    Center(
+                      child: Text(
+                        _transpose == 0
+                            ? 'Original key'
+                            : 'Transposed ${_signed(_transpose)} semitones',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: theme.colorScheme.onSurfaceVariant.withValues(
+                            alpha: 0.65,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -392,33 +585,61 @@ class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
     return Container(
       color: theme.colorScheme.surfaceContainer,
       padding: const EdgeInsets.fromLTRB(12, 2, 14, 0),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.speed, size: 17),
-          Expanded(
-            child: Slider(
-              value: _speed,
-              min: 8,
-              max: 120,
-              onChanged: (value) {
-                setState(() => _speed = value);
-                ref
-                    .read(settingsProvider.notifier)
-                    .setAutoscrollSpeed(widget.songId, value);
-              },
-            ),
+          Row(
+            children: [
+              const Icon(Icons.speed, size: 17),
+              Expanded(
+                child: Slider(
+                  value: _speed,
+                  min: kAutoscrollMin,
+                  max: kAutoscrollMax,
+                  onChanged: (value) {
+                    setState(() => _speed = value);
+                    ref
+                        .read(settingsProvider.notifier)
+                        .setAutoscrollSpeed(widget.songId, value);
+                  },
+                ),
+              ),
+              SizedBox(
+                width: 46,
+                child: Text(
+                  '${_speed.round()}',
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
           ),
-          SizedBox(
-            width: 46,
-            child: Text(
-              '${_speed.round()}',
-              textAlign: TextAlign.right,
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                fontFeatures: [FontFeature.tabularFigures()],
+          if (_pausedForScroll)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.pan_tool_alt_outlined,
+                    size: 12,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    'Paused while you scroll',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
         ],
       ),
     );
@@ -433,9 +654,7 @@ class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerLow,
         border: Border(
-          top: BorderSide(
-            color: theme.colorScheme.outlineVariant,
-          ),
+          top: BorderSide(color: theme.colorScheme.outlineVariant),
         ),
       ),
       padding: const EdgeInsets.fromLTRB(4, 5, 4, 5),
@@ -524,9 +743,9 @@ class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
                           : '${_signed(offset)} semitones',
                     ].join(' · '),
                     style: TextStyle(
-                      color: Theme.of(
-                        sheetContext,
-                      ).colorScheme.onSurfaceVariant,
+                      color: Theme.of(sheetContext)
+                          .colorScheme
+                          .onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 18),
@@ -551,9 +770,7 @@ class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
                                 fontSize: 30,
                                 fontWeight: FontWeight.w800,
                                 height: 1,
-                                fontFeatures: [
-                                  FontFeature.tabularFigures(),
-                                ],
+                                fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -561,9 +778,9 @@ class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
                               'semitones',
                               style: TextStyle(
                                 fontSize: 10,
-                                color: Theme.of(
-                                  sheetContext,
-                                ).colorScheme.onSurfaceVariant,
+                                color: Theme.of(sheetContext)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
                             ),
                           ],
@@ -657,10 +874,7 @@ class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
                     children: [
                       IconButton.filledTonal(
                         onPressed: () => change(scale - 0.1),
-                        icon: const Text(
-                          'A',
-                          style: TextStyle(fontSize: 12),
-                        ),
+                        icon: const Text('A', style: TextStyle(fontSize: 12)),
                       ),
                       Expanded(
                         child: Slider(
@@ -673,10 +887,7 @@ class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
                       ),
                       IconButton.filledTonal(
                         onPressed: () => change(scale + 0.1),
-                        icon: const Text(
-                          'A',
-                          style: TextStyle(fontSize: 20),
-                        ),
+                        icon: const Text('A', style: TextStyle(fontSize: 20)),
                       ),
                     ],
                   ),
@@ -706,8 +917,7 @@ class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
         return;
       case 'youtube':
         final uri = Uri.tryParse(song.youtubeUrl.trim());
-        if (uri == null ||
-            (uri.scheme != 'http' && uri.scheme != 'https')) {
+        if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
           if (!mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('That YouTube link looks invalid.')),
@@ -737,9 +947,6 @@ class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('ChordPro copied to clipboard')),
         );
-        return;
-      case 'instrument':
-        _openInstrumentSheet();
         return;
       case 'publish':
         // An edited copy keeps its source id for credit, but publishing must
@@ -800,9 +1007,8 @@ class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
           );
         } on CommunityException catch (error) {
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(error.message)),
-          );
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(error.message)));
         }
         return;
       case 'share':
@@ -817,9 +1023,7 @@ class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
           context: context,
           builder: (context) => AlertDialog(
             title: const Text('Delete song?'),
-            content: Text(
-              '"${song.title}" will be removed from this device.',
-            ),
+            content: Text('"${song.title}" will be removed from this device.'),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
@@ -843,67 +1047,10 @@ class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
     }
   }
 
-  /// Switching here writes the same saved setting as Settings, so the choice
-  /// applies to every song and survives a restart.
-  Future<void> _openInstrumentSheet() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (sheetContext) {
-        final current = ref.watch(settingsProvider).instrument;
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Instrument',
-                style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Used for chord diagrams everywhere in the app.',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 16),
-              SegmentedButton<Instrument>(
-                segments: const [
-                  ButtonSegment(
-                    value: Instrument.guitar,
-                    icon: Icon(Icons.music_note_outlined),
-                    label: Text('Guitar'),
-                  ),
-                  ButtonSegment(
-                    value: Instrument.ukulele,
-                    icon: Icon(Icons.music_note_outlined),
-                    label: Text('Ukulele'),
-                  ),
-                ],
-                selected: {current},
-                onSelectionChanged: (selection) async {
-                  ref
-                      .read(settingsProvider.notifier)
-                      .setInstrument(selection.first);
-                  if (sheetContext.mounted) Navigator.pop(sheetContext);
-                },
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   void _onPointerDown(PointerDownEvent event) {
     _pointers[event.pointer] = event.position;
     if (_pointers.length == 2) {
+      _pauseForUserScroll();
       _pinchStartDistance = _pinchDistance();
       _pinchStartScale = _fontScale;
       setState(() {});
@@ -929,6 +1076,7 @@ class _SongViewerScreenState extends ConsumerState<SongViewerScreen>
     if (_pointers.isEmpty) {
       _pinchStartDistance = 0;
       ref.read(settingsProvider.notifier).setTextScale(_fontScale);
+      _resumeAutoNow();
       if (mounted) setState(() {});
     }
   }
@@ -950,12 +1098,22 @@ class _SongHeader extends StatelessWidget {
     required this.song,
     required this.document,
     required this.transpose,
+    required this.instrument,
+    required this.ratingAverage,
+    required this.ratingCount,
+    required this.onInstrumentChanged,
+    this.onRate,
     required this.onChordTap,
   });
 
   final SongRow song;
   final ChordDocument document;
   final int transpose;
+  final Instrument instrument;
+  final double ratingAverage;
+  final int ratingCount;
+  final ValueChanged<Instrument> onInstrumentChanged;
+  final VoidCallback? onRate;
   final ValueChanged<String> onChordTap;
 
   @override
@@ -979,8 +1137,15 @@ class _SongHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (chips.isNotEmpty)
-          Wrap(spacing: 8, runSpacing: 8, children: chips),
+        if (chips.isNotEmpty) Wrap(spacing: 8, runSpacing: 8, children: chips),
+        if (onRate != null) ...[
+          const SizedBox(height: 10),
+          _RatingChip(
+            average: ratingAverage,
+            count: ratingCount,
+            onTap: onRate!,
+          ),
+        ],
         if (song.youtubeUrl.trim().isNotEmpty) ...[
           const SizedBox(height: 10),
           TextButton.icon(
@@ -1000,14 +1165,23 @@ class _SongHeader extends StatelessWidget {
         ],
         if (document.chords.isNotEmpty) ...[
           const SizedBox(height: 16),
-          Text(
-            'CHORDS',
-            style: TextStyle(
-              fontSize: 10.5,
-              letterSpacing: 1.1,
-              fontWeight: FontWeight.w800,
-              color: colors.sectionLabel,
-            ),
+          Row(
+            children: [
+              Text(
+                'CHORDS',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  letterSpacing: 1.1,
+                  fontWeight: FontWeight.w800,
+                  color: colors.sectionLabel,
+                ),
+              ),
+              const Spacer(),
+              _InstrumentToggle(
+                instrument: instrument,
+                onChanged: onInstrumentChanged,
+              ),
+            ],
           ),
           const SizedBox(height: 6),
           Wrap(
@@ -1033,11 +1207,93 @@ class _SongHeader extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 16),
-        Divider(
-          height: 1,
-          color: theme.colorScheme.outlineVariant,
-        ),
+        Divider(height: 1, color: theme.colorScheme.outlineVariant),
       ],
+    );
+  }
+}
+
+class _RatingChip extends StatelessWidget {
+  const _RatingChip({
+    required this.average,
+    required this.count,
+    required this.onTap,
+  });
+
+  final double average;
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = ChordPlaneColors.of(context);
+    final label = count == 0
+        ? 'Rate these chords'
+        : '${average.toStringAsFixed(1)} · $count ${count == 1 ? 'rating' : 'ratings'}';
+
+    return Material(
+      color: colors.chordSurface,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                count == 0 ? Icons.star_border : Icons.star,
+                size: 17,
+                color: colors.chord,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InstrumentToggle extends StatelessWidget {
+  const _InstrumentToggle({required this.instrument, required this.onChanged});
+
+  final Instrument instrument;
+  final ValueChanged<Instrument> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SegmentedButton<Instrument>(
+      showSelectedIcon: false,
+      style: ButtonStyle(
+        visualDensity: VisualDensity.compact,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        minimumSize: WidgetStateProperty.all(const Size(0, 30)),
+        padding: WidgetStateProperty.all(
+          const EdgeInsets.symmetric(horizontal: 8),
+        ),
+        textStyle: WidgetStateProperty.all(
+          const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+        ),
+        side: WidgetStateProperty.all(BorderSide(color: scheme.outlineVariant)),
+      ),
+      segments: const [
+        ButtonSegment(value: Instrument.guitar, label: Text('Guitar')),
+        ButtonSegment(value: Instrument.ukulele, label: Text('Ukulele')),
+      ],
+      selected: {instrument},
+      onSelectionChanged: (selection) => onChanged(selection.first),
     );
   }
 }

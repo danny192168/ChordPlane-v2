@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
+import '../../core/utils/relative_time.dart';
 import 'data/setlist_repository.dart';
 import '../../shared/widgets/profile_avatar_button.dart';
 import '../../shared/widgets/song_tile.dart';
@@ -13,6 +13,8 @@ class SetlistsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final setlists = ref.watch(setlistsProvider);
+    final liveLinks =
+        ref.watch(setlistLiveLinksProvider).value ?? const <String, String>{};
 
     return Scaffold(
       appBar: AppBar(
@@ -38,8 +40,7 @@ class SetlistsScreen extends ConsumerWidget {
           if (items.isEmpty) {
             return SongListEmpty(
               title: 'No setlists yet',
-              message:
-                  'Build a set for the next gig or jam. Add songs, reorder them, and keep them ready offline.',
+              message: 'Build a set for the next gig or jam. Add songs, reorder them, and keep them ready offline.',
               action: FilledButton.icon(
                 onPressed: () => _create(context, ref),
                 icon: const Icon(Icons.queue_music),
@@ -54,6 +55,7 @@ class SetlistsScreen extends ConsumerWidget {
               final summary = items[index];
               return _SetlistCard(
                 summary: summary,
+                liveToken: liveLinks[summary.setlist.id],
                 onDelete: () => _delete(context, ref, summary),
               );
             },
@@ -133,18 +135,22 @@ class SetlistsScreen extends ConsumerWidget {
 }
 
 class _SetlistCard extends StatelessWidget {
-  const _SetlistCard({required this.summary, required this.onDelete});
+  const _SetlistCard({
+    required this.summary,
+    required this.onDelete,
+    this.liveToken,
+  });
 
   final SetlistSummary summary;
   final VoidCallback onDelete;
+  final String? liveToken;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final setlist = summary.setlist;
-    final updated = DateFormat.yMMMd().add_jm().format(
-      setlist.updatedAt.toLocal(),
-    );
+    final hasLiveLink = liveToken != null;
+    final updated = relativeTime(setlist.updatedAt);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -173,7 +179,7 @@ class _SetlistCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Icon(
-                    Icons.queue_music,
+                    hasLiveLink ? Icons.sensors : Icons.queue_music,
                     color: theme.colorScheme.onPrimaryContainer,
                   ),
                 ),
@@ -192,8 +198,33 @@ class _SetlistCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 3),
-                      Text(
-                        '${summary.songCount} ${summary.songCount == 1 ? 'song' : 'songs'} · $updated',
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            if (hasLiveLink) ...[
+                              WidgetSpan(
+                                alignment: PlaceholderAlignment.middle,
+                                child: Icon(
+                                  Icons.sensors,
+                                  size: 13,
+                                  color: theme.colorScheme.primary,
+                                ),
+                              ),
+                              const TextSpan(text: ' '),
+                              TextSpan(
+                                text: 'Live · ',
+                                style: TextStyle(
+                                  color: theme.colorScheme.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                            TextSpan(
+                              text:
+                                  '${summary.songCount} ${summary.songCount == 1 ? 'song' : 'songs'} · $updated',
+                            ),
+                          ],
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

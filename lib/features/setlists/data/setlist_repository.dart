@@ -62,12 +62,14 @@ class SetlistRepository {
     query.orderBy([OrderingTerm.desc(db.setlists.updatedAt)]);
 
     return query.watch().map((rows) {
-      return rows.map((row) {
-        return SetlistSummary(
-          setlist: row.readTable(db.setlists),
-          songCount: row.read(songCount) ?? 0,
-        );
-      }).toList(growable: false);
+      return rows
+          .map((row) {
+            return SetlistSummary(
+              setlist: row.readTable(db.setlists),
+              songCount: row.read(songCount) ?? 0,
+            );
+          })
+          .toList(growable: false);
     });
   }
 
@@ -86,10 +88,10 @@ class SetlistRepository {
   /// Whether a live set list with this exact title exists. Used by the demo
   /// seed so a partially completed first run cannot add a second copy.
   Future<bool> hasTitled(String title) async {
-    final row = await (db.select(db.setlists)..where(
-          (t) => t.deletedAt.isNull() & t.title.equals(title),
-        ))
-        .getSingleOrNull();
+    final row =
+        await (db.select(db.setlists)
+              ..where((t) => t.deletedAt.isNull() & t.title.equals(title)))
+            .getSingleOrNull();
     return row != null;
   }
 
@@ -102,18 +104,19 @@ class SetlistRepository {
       innerJoin(db.songs, db.songs.id.equalsExp(db.setlistItems.songId)),
     ]);
     query.where(
-      db.setlistItems.setlistId.equals(setlistId) &
-          db.songs.deletedAt.isNull(),
+      db.setlistItems.setlistId.equals(setlistId) & db.songs.deletedAt.isNull(),
     );
     query.orderBy([OrderingTerm.asc(db.setlistItems.position)]);
 
     return query.watch().map((rows) {
-      return rows.map((row) {
-        return SetlistEntry(
-          item: row.readTable(db.setlistItems),
-          song: row.readTable(db.songs),
-        );
-      }).toList(growable: false);
+      return rows
+          .map((row) {
+            return SetlistEntry(
+              item: row.readTable(db.setlistItems),
+              song: row.readTable(db.songs),
+            );
+          })
+          .toList(growable: false);
     });
   }
 
@@ -215,13 +218,59 @@ class SetlistRepository {
     );
   }
 
+  /// Remembers the live link created from a setlist so the list can mark it
+  /// and reopen the same link later.
+  Future<void> rememberLiveLink(
+    String setlistId,
+    String token, {
+    String title = '',
+  }) async {
+    final now = DateTime.now().toUtc();
+    final existing = await (db.select(
+      db.sharedLinks,
+    )..where((t) => t.token.equals(token))).getSingleOrNull();
+    if (existing != null) {
+      await (db.update(
+        db.sharedLinks,
+      )..where((t) => t.token.equals(token))).write(
+        SharedLinksCompanion(
+          kind: const Value('live'),
+          localId: Value(setlistId),
+          title: Value(title),
+          lastPushedAt: Value(now),
+        ),
+      );
+      return;
+    }
+    await db
+        .into(db.sharedLinks)
+        .insert(
+          SharedLinksCompanion.insert(
+            token: token,
+            kind: 'live',
+            localId: setlistId,
+            title: Value(title),
+            createdAt: now,
+            lastPushedAt: now,
+          ),
+        );
+  }
+
+  /// Setlist id → live link token.
+  Stream<Map<String, String>> watchLiveLinks() {
+    return (db.select(db.sharedLinks)..where((t) => t.kind.equals('live')))
+        .watch()
+        .map((rows) => {for (final row in rows) row.localId: row.token});
+  }
+
   Future<void> addSong(String setlistId, String songId) async {
     final now = DateTime.now().toUtc();
     final maxPosition = db.setlistItems.position.max();
-    final row = await (db.selectOnly(db.setlistItems)
-          ..addColumns([maxPosition])
-          ..where(db.setlistItems.setlistId.equals(setlistId)))
-        .getSingle();
+    final row =
+        await (db.selectOnly(db.setlistItems)
+              ..addColumns([maxPosition])
+              ..where(db.setlistItems.setlistId.equals(setlistId)))
+            .getSingle();
     final nextPosition = (row.read(maxPosition) ?? 0) + 1024;
 
     await db
@@ -240,20 +289,14 @@ class SetlistRepository {
   }
 
   Future<void> removeEntry(String entryId, String setlistId) async {
-    await (db.delete(
-      db.setlistItems,
-    )..where((t) => t.id.equals(entryId))).go();
+    await (db.delete(db.setlistItems)..where((t) => t.id.equals(entryId))).go();
     await _touch(setlistId);
   }
 
   /// Moves the entry at [oldIndex] so it ends up at [newIndex], where
   /// [newIndex] is already the final position in the shortened list (the
   /// convention used by `ReorderableListView.onReorderItem`).
-  Future<void> reorder(
-    String setlistId,
-    int oldIndex,
-    int newIndex,
-  ) async {
+  Future<void> reorder(String setlistId, int oldIndex, int newIndex) async {
     final entries = await _getEntries(setlistId);
     if (oldIndex < 0 || oldIndex >= entries.length) return;
     final target = newIndex.clamp(0, entries.length - 1);
@@ -264,15 +307,15 @@ class SetlistRepository {
     final now = DateTime.now().toUtc();
     await db.transaction(() async {
       for (var i = 0; i < entries.length; i++) {
-        await (db.update(db.setlistItems)
-              ..where((t) => t.id.equals(entries[i].item.id)))
-            .write(
-              SetlistItemsCompanion(
-                position: Value((i + 1) * 1024.0),
-                updatedAt: Value(now),
-                syncState: const Value('pending'),
-              ),
-            );
+        await (db.update(
+          db.setlistItems,
+        )..where((t) => t.id.equals(entries[i].item.id))).write(
+          SetlistItemsCompanion(
+            position: Value((i + 1) * 1024.0),
+            updatedAt: Value(now),
+            syncState: const Value('pending'),
+          ),
+        );
       }
     });
     await _touch(setlistId);
@@ -284,18 +327,19 @@ class SetlistRepository {
     int? capoOverride,
     String? note,
   }) async {
-    await (db.update(db.setlistItems)..where((t) => t.id.equals(entryId)))
-        .write(
-          SetlistItemsCompanion(
-            transpose: transpose == null ? const Value.absent() : Value(transpose),
-            capoOverride: capoOverride == null
-                ? const Value.absent()
-                : Value(capoOverride),
-            note: note == null ? const Value.absent() : Value(note),
-            updatedAt: Value(DateTime.now().toUtc()),
-            syncState: const Value('pending'),
-          ),
-        );
+    await (db.update(
+      db.setlistItems,
+    )..where((t) => t.id.equals(entryId))).write(
+      SetlistItemsCompanion(
+        transpose: transpose == null ? const Value.absent() : Value(transpose),
+        capoOverride: capoOverride == null
+            ? const Value.absent()
+            : Value(capoOverride),
+        note: note == null ? const Value.absent() : Value(note),
+        updatedAt: Value(DateTime.now().toUtc()),
+        syncState: const Value('pending'),
+      ),
+    );
   }
 
   Future<List<SetlistEntry>> _getEntries(String setlistId) async {
@@ -327,6 +371,10 @@ class SetlistRepository {
 
 final setlistsProvider = StreamProvider<List<SetlistSummary>>((ref) {
   return ref.watch(setlistRepositoryProvider).watchSummaries();
+});
+
+final setlistLiveLinksProvider = StreamProvider<Map<String, String>>((ref) {
+  return ref.watch(setlistRepositoryProvider).watchLiveLinks();
 });
 
 final setlistProvider = StreamProvider.family<SetlistRow?, String>((ref, id) {

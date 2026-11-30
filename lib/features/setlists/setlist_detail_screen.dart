@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,12 +21,12 @@ class SetlistDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final setlistAsync = ref.watch(setlistProvider(setlistId));
     final entriesAsync = ref.watch(setlistEntriesProvider(setlistId));
+    final liveToken = ref.watch(setlistLiveLinksProvider).value?[setlistId];
     final theme = Theme.of(context);
 
     return setlistAsync.when(
-      loading: () => const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      ),
+      loading: () =>
+          const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (error, stack) => Scaffold(
         appBar: AppBar(),
         body: Center(child: Text('$error')),
@@ -46,9 +48,20 @@ class SetlistDetailScreen extends ConsumerWidget {
                 icon: const Icon(Icons.playlist_add),
               ),
               PopupMenuButton<String>(
-                onSelected: (value) => _onMenu(context, ref, value, setlist),
-                itemBuilder: (context) => const [
-                  PopupMenuItem(
+                onSelected: (value) =>
+                    _onMenu(context, ref, value, setlist, liveToken),
+                itemBuilder: (context) => [
+                  if (liveToken != null)
+                    const PopupMenuItem(
+                      value: 'open-live',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.sensors),
+                        title: Text('Open live link'),
+                      ),
+                    ),
+                  const PopupMenuItem(
                     value: 'share',
                     child: ListTile(
                       dense: true,
@@ -57,7 +70,7 @@ class SetlistDetailScreen extends ConsumerWidget {
                       title: Text('Share setlist'),
                     ),
                   ),
-                  PopupMenuItem(
+                  const PopupMenuItem(
                     value: 'rename',
                     child: ListTile(
                       dense: true,
@@ -66,7 +79,7 @@ class SetlistDetailScreen extends ConsumerWidget {
                       title: Text('Rename'),
                     ),
                   ),
-                  PopupMenuItem(
+                  const PopupMenuItem(
                     value: 'copy',
                     child: ListTile(
                       dense: true,
@@ -75,8 +88,8 @@ class SetlistDetailScreen extends ConsumerWidget {
                       title: Text('Copy song list'),
                     ),
                   ),
-                  PopupMenuDivider(),
-                  PopupMenuItem(
+                  const PopupMenuDivider(),
+                  const PopupMenuItem(
                     value: 'delete',
                     child: ListTile(
                       dense: true,
@@ -96,17 +109,23 @@ class SetlistDetailScreen extends ConsumerWidget {
                 child: Row(
                   children: [
                     Icon(
-                      Icons.offline_bolt_outlined,
+                      liveToken != null
+                          ? Icons.sensors
+                          : Icons.offline_bolt_outlined,
                       size: 15,
                       color: theme.colorScheme.primary,
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      'Stored on this device',
+                      liveToken != null ? 'Live link' : 'Stored on this device',
                       style: TextStyle(
                         fontSize: 11.5,
-                        color: theme.colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
+                        color: liveToken != null
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurfaceVariant,
+                        fontWeight: liveToken != null
+                            ? FontWeight.w700
+                            : FontWeight.w600,
                       ),
                     ),
                     const Spacer(),
@@ -132,8 +151,7 @@ class SetlistDetailScreen extends ConsumerWidget {
                     if (entries.isEmpty) {
                       return SongListEmpty(
                         title: 'This setlist is empty',
-                        message:
-                            'Add songs from your library, then drag to put them in show order.',
+                        message: 'Add songs from your library, then drag to put them in show order.',
                         action: FilledButton.icon(
                           onPressed: () => _openAddSongs(context),
                           icon: const Icon(Icons.playlist_add),
@@ -150,79 +168,11 @@ class SetlistDetailScreen extends ConsumerWidget {
                           .reorder(setlistId, oldIndex, newIndex),
                       itemBuilder: (context, index) {
                         final entry = entries[index];
-                        return ListTile(
+                        return _SetlistEntryTile(
                           key: ValueKey(entry.item.id),
-                          onTap: () =>
-                              context.push('/song/${entry.song.id}'),
-                          contentPadding: const EdgeInsets.fromLTRB(
-                            16,
-                            2,
-                            6,
-                            2,
-                          ),
-                          leading: Container(
-                            width: 32,
-                            height: 32,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.surfaceContainerHigh,
-                              borderRadius: BorderRadius.circular(9),
-                            ),
-                            child: Text(
-                              '${index + 1}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 12.5,
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                          title: Text(
-                            entry.song.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          subtitle: Text(
-                            [
-                              if (entry.song.artist.trim().isNotEmpty)
-                                entry.song.artist,
-                              if (entry.song.originalKey.isNotEmpty)
-                                'Key ${entry.song.originalKey}',
-                              if (entry.song.capo > 0)
-                                'Capo ${entry.song.capo}',
-                            ].join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                tooltip: 'Remove',
-                                onPressed: () => ref
-                                    .read(setlistRepositoryProvider)
-                                    .removeEntry(entry.item.id, setlistId),
-                                icon: const Icon(
-                                  Icons.remove_circle_outline,
-                                  size: 20,
-                                ),
-                              ),
-                              ReorderableDragStartListener(
-                                index: index,
-                                child: const Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 10,
-                                  ),
-                                  child: Icon(Icons.drag_handle, size: 20),
-                                ),
-                              ),
-                            ],
-                          ),
+                          setlistId: setlistId,
+                          entry: entry,
+                          index: index,
                         );
                       },
                     );
@@ -251,8 +201,14 @@ class SetlistDetailScreen extends ConsumerWidget {
     WidgetRef ref,
     String value,
     SetlistRow setlist,
+    String? liveToken,
   ) async {
     switch (value) {
+      case 'open-live':
+        if (liveToken != null) {
+          await context.push('/live/$liveToken');
+        }
+        return;
       case 'share':
         final bundle = await ref
             .read(shareServiceProvider)
@@ -285,9 +241,7 @@ class SetlistDetailScreen extends ConsumerWidget {
           ),
         );
         if (title != null) {
-          await ref
-              .read(setlistRepositoryProvider)
-              .rename(setlist.id, title);
+          await ref.read(setlistRepositoryProvider).rename(setlist.id, title);
         }
         return;
       case 'copy':
@@ -302,9 +256,8 @@ class SetlistDetailScreen extends ConsumerWidget {
         ].join('\n');
         await Clipboard.setData(ClipboardData(text: text));
         if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Song list copied')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Song list copied')));
         return;
       case 'delete':
         final confirmed = await showDialog<bool>(
@@ -385,7 +338,8 @@ class _AddSongsSheetState extends ConsumerState<_AddSongsSheet> {
                 if (items.isEmpty) {
                   return const SongListEmpty(
                     title: 'No songs to add',
-                    message: 'Create a song first, then come back to this setlist.',
+                    message:
+                        'Create a song first, then come back to this setlist.',
                   );
                 }
                 return ListView.builder(
@@ -459,5 +413,140 @@ class _AddSongsSheetState extends ConsumerState<_AddSongsSheet> {
     }
     if (!mounted) return;
     Navigator.pop(context);
+  }
+}
+
+/// A row that keeps removal behind a long press. A permanently visible minus
+/// button was too easy to hit while reaching for the drag handle.
+class _SetlistEntryTile extends ConsumerStatefulWidget {
+  const _SetlistEntryTile({
+    super.key,
+    required this.setlistId,
+    required this.entry,
+    required this.index,
+  });
+
+  final String setlistId;
+  final SetlistEntry entry;
+  final int index;
+
+  @override
+  ConsumerState<_SetlistEntryTile> createState() => _SetlistEntryTileState();
+}
+
+class _SetlistEntryTileState extends ConsumerState<_SetlistEntryTile> {
+  bool _showRemove = false;
+  Timer? _hideTimer;
+
+  @override
+  void dispose() {
+    _hideTimer?.cancel();
+    super.dispose();
+  }
+
+  void _revealRemove() {
+    HapticFeedback.mediumImpact().ignore();
+    _hideTimer?.cancel();
+    setState(() => _showRemove = true);
+    _hideTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _showRemove = false);
+    });
+  }
+
+  void _dismissRemove() {
+    _hideTimer?.cancel();
+    if (_showRemove) setState(() => _showRemove = false);
+  }
+
+  Future<void> _remove() async {
+    _hideTimer?.cancel();
+    setState(() => _showRemove = false);
+    await ref
+        .read(setlistRepositoryProvider)
+        .removeEntry(widget.entry.item.id, widget.setlistId);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final song = widget.entry.song;
+
+    return ListTile(
+      onTap: () {
+        if (_showRemove) {
+          _dismissRemove();
+          return;
+        }
+        context.push(
+          '/song/${song.id}?collection=setlist&setlist=${widget.setlistId}',
+        );
+      },
+      onLongPress: _revealRemove,
+      contentPadding: const EdgeInsets.fromLTRB(16, 2, 6, 2),
+      leading: Container(
+        width: 32,
+        height: 32,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Text(
+          '${widget.index + 1}',
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 12.5,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+      title: Text(
+        song.title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+      subtitle: Text(
+        [
+          if (song.artist.trim().isNotEmpty) song.artist,
+          if (song.originalKey.isNotEmpty) 'Key ${song.originalKey}',
+          if (song.capo > 0) 'Capo ${song.capo}',
+        ].join(' · '),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 12),
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 160),
+            transitionBuilder: (child, animation) => ScaleTransition(
+              scale: animation,
+              child: FadeTransition(opacity: animation, child: child),
+            ),
+            child: _showRemove
+                ? IconButton(
+                    key: const ValueKey('remove-entry'),
+                    tooltip: 'Remove from setlist',
+                    onPressed: _remove,
+                    icon: Icon(
+                      Icons.delete_outline,
+                      size: 20,
+                      color: theme.colorScheme.error,
+                    ),
+                  )
+                : const SizedBox.shrink(key: ValueKey('no-remove-entry')),
+          ),
+          ReorderableDragStartListener(
+            index: widget.index,
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              child: Icon(Icons.drag_handle, size: 20),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

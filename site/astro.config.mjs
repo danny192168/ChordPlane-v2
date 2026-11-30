@@ -16,6 +16,7 @@ export default defineConfig({
         return (
           !path.startsWith('/og') &&
           !path.startsWith('/auth/') &&
+          !path.startsWith('/open-live') &&
           !path.startsWith('/404')
         );
       },

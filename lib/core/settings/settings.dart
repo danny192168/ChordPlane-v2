@@ -5,6 +5,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../chords/chord_detection.dart';
 
+/// Autoscroll is measured in logical pixels per second. The ceiling is kept
+/// deliberately calm: at 120 px/s a long song raced past faster than most
+/// people can sing it.
+const double kAutoscrollMin = 8;
+const double kAutoscrollMax = 64;
+
 /// Overridden in `main()` after loading the preferences instance.
 final sharedPreferencesProvider = Provider<SharedPreferences>(
   (ref) => throw UnimplementedError('SharedPreferences were not provided'),
@@ -107,11 +113,19 @@ class SettingsController extends Notifier<AppSettingsState> {
   }
 
   double autoscrollSpeed(String songId) {
-    return (_prefs.getDouble('autoscroll.$songId') ?? 28).clamp(8, 120);
+    final stored = _prefs.getDouble('autoscroll.$songId') ?? 28;
+    final clamped = stored.clamp(kAutoscrollMin, kAutoscrollMax);
+    if (clamped != stored) {
+      _prefs.setDouble('autoscroll.$songId', clamped);
+    }
+    return clamped;
   }
 
   void setAutoscrollSpeed(String songId, double speed) {
-    _prefs.setDouble('autoscroll.$songId', speed.clamp(8, 120));
+    _prefs.setDouble(
+      'autoscroll.$songId',
+      speed.clamp(kAutoscrollMin, kAutoscrollMax),
+    );
   }
 
   static ThemeMode _parseThemeMode(String? raw) {
@@ -123,7 +137,6 @@ class SettingsController extends Notifier<AppSettingsState> {
   }
 }
 
-final settingsProvider =
-    NotifierProvider<SettingsController, AppSettingsState>(
-      SettingsController.new,
-    );
+final settingsProvider = NotifierProvider<SettingsController, AppSettingsState>(
+  SettingsController.new,
+);

@@ -5,6 +5,9 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../../../core/auth/auth_gateway.dart';
+import '../../../core/utils/relative_time.dart';
+import '../../sharing/cloud/auth_gate_sheet.dart';
 import '../../sharing/cpl.dart';
 import '../../songs/data/song_providers.dart';
 import '../data/live_providers.dart';
@@ -58,6 +61,9 @@ class LiveSetlistScreen extends ConsumerWidget {
   ) {
     final theme = Theme.of(context);
     final colors = ChordPlaneColors.of(context);
+    final comments =
+        ref.watch(liveCommentsProvider(token)).value ?? const <LiveComment>[];
+    final discussionCount = comments.where((c) => c.itemId == null).length;
 
     return Scaffold(
       appBar: AppBar(
@@ -80,6 +86,26 @@ class LiveSetlistScreen extends ConsumerWidget {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Setlist discussion',
+            onPressed: () => _showCommentsSheet(
+              context,
+              token: token,
+              itemId: null,
+              title: setlist.title.isEmpty ? 'Setlist' : setlist.title,
+              canComment: setlist.canComment,
+            ),
+            icon: Badge.count(
+              count: discussionCount,
+              isLabelVisible: discussionCount > 0,
+              child: const Icon(Icons.forum_outlined),
+            ),
+          ),
+          IconButton(
+            tooltip: 'History',
+            onPressed: () => _showHistorySheet(context),
+            icon: const Icon(Icons.history),
+          ),
           IconButton(
             tooltip: 'Share live link',
             onPressed: () => _showShareSheet(context, setlist),
@@ -174,7 +200,38 @@ class LiveSetlistScreen extends ConsumerWidget {
                   ),
                   itemBuilder: (context, index) {
                     final item = items[index];
+                    final songComments = comments
+                        .where((comment) => comment.itemId == item.id)
+                        .toList(growable: false);
+                    final meta = [
+                      if (item.artist.isNotEmpty) item.artist,
+                      if (item.originalKey.isNotEmpty)
+                        'Key ${item.originalKey}',
+                      if (item.capo > 0) 'Capo ${item.capo}',
+                      if (item.note.isNotEmpty) item.note,
+                    ].join(' · ');
+                    final addedBy = item.createdByName.isEmpty
+                        ? 'Someone'
+                        : item.createdByName;
+                    final editedBy = item.updatedByName;
+                    final wasEdited =
+                        editedBy.isNotEmpty &&
+                        editedBy != addedBy &&
+                        item.updatedAt
+                                .difference(item.createdAt)
+                                .inSeconds
+                                .abs() >
+                            1;
+
                     return ListTile(
+                      onTap: () => _showCommentsSheet(
+                        context,
+                        token: token,
+                        itemId: item.id,
+                        title: item.title,
+                        canComment: setlist.canComment,
+                      ),
+                      contentPadding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
                       leading: CircleAvatar(
                         backgroundColor: theme.colorScheme.secondaryContainer,
                         child: Text(
@@ -191,19 +248,78 @@ class LiveSetlistScreen extends ConsumerWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
-                      subtitle: Text(
-                        [
-                          if (item.artist.isNotEmpty) item.artist,
-                          if (item.originalKey.isNotEmpty)
-                            'Key ${item.originalKey}',
-                          if (item.capo > 0) 'Capo ${item.capo}',
-                          if (item.note.isNotEmpty) item.note,
-                        ].join(' · '),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (meta.isNotEmpty)
+                            Text(
+                              meta,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          const SizedBox(height: 2),
+                          Text(
+                            [
+                              '$addedBy · ${relativeTime(item.createdAt)}',
+                              if (wasEdited)
+                                'edited by $editedBy · '
+                                    '${relativeTime(item.updatedAt)}',
+                            ].join('  ·  '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
-                      trailing: setlist.canComment
-                          ? PopupMenuButton<String>(
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          InkWell(
+                            borderRadius: BorderRadius.circular(999),
+                            onTap: () => _showCommentsSheet(
+                              context,
+                              token: token,
+                              itemId: item.id,
+                              title: item.title,
+                              canComment: setlist.canComment,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 8,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    songComments.isEmpty
+                                        ? Icons.mode_comment_outlined
+                                        : Icons.mode_comment,
+                                    size: 17,
+                                    color: songComments.isEmpty
+                                        ? theme.colorScheme.onSurfaceVariant
+                                        : colors.chord,
+                                  ),
+                                  if (songComments.isNotEmpty) ...[
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      '${songComments.length}',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: colors.chord,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (setlist.canComment)
+                            PopupMenuButton<String>(
                               tooltip: 'Song options',
                               onSelected: (value) {
                                 if (value == 'edit') {
@@ -223,7 +339,7 @@ class LiveSetlistScreen extends ConsumerWidget {
                                     title: Text(
                                       setlist.canEdit
                                           ? 'Edit song'
-                                          : 'Add comment',
+                                          : 'Edit note',
                                     ),
                                   ),
                                 ),
@@ -238,8 +354,9 @@ class LiveSetlistScreen extends ConsumerWidget {
                                     ),
                                   ),
                               ],
-                            )
-                          : null,
+                            ),
+                        ],
+                      ),
                     );
                   },
                 );
@@ -365,12 +482,45 @@ class LiveSetlistScreen extends ConsumerWidget {
     );
   }
 
+  void _showHistorySheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) => _HistorySheet(token: token),
+    );
+  }
+
+  void _showCommentsSheet(
+    BuildContext context, {
+    required String token,
+    required String? itemId,
+    required String title,
+    required bool canComment,
+  }) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) => _CommentSheet(
+        token: token,
+        itemId: itemId,
+        title: title,
+        canComment: canComment,
+      ),
+    );
+  }
+
   void _showHostControls(
     BuildContext context,
     WidgetRef ref,
     LiveSetlist setlist,
   ) {
-    var permission = setlist.permission == 'owner' ? 'edit' : setlist.permission;
+    var permission = setlist.permission == 'owner'
+        ? 'edit'
+        : setlist.permission;
     var audience = setlist.audience;
     showModalBottomSheet<void>(
       context: context,
@@ -392,9 +542,8 @@ class LiveSetlistScreen extends ConsumerWidget {
               children: [
                 Text(
                   'Link permissions',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 4),
                 const Text(
@@ -402,8 +551,13 @@ class LiveSetlistScreen extends ConsumerWidget {
                   style: TextStyle(fontSize: 12.5),
                 ),
                 const SizedBox(height: 16),
-                const Text('What guests can do', style: TextStyle(fontSize: 12)),
+                const Text(
+                  'What guests can do',
+                  style: TextStyle(fontSize: 12),
+                ),
                 SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  expandedInsets: EdgeInsets.zero,
                   segments: const [
                     ButtonSegment(
                       value: 'view',
@@ -428,6 +582,8 @@ class LiveSetlistScreen extends ConsumerWidget {
                 const SizedBox(height: 16),
                 const Text('Who can open it', style: TextStyle(fontSize: 12)),
                 SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  expandedInsets: EdgeInsets.zero,
                   segments: const [
                     ButtonSegment(
                       value: 'anyone',
@@ -450,11 +606,13 @@ class LiveSetlistScreen extends ConsumerWidget {
                   child: FilledButton(
                     onPressed: () async {
                       try {
-                        await ref.read(liveApiProvider).setAccess(
-                          token,
-                          permission: permission,
-                          audience: audience,
-                        );
+                        await ref
+                            .read(liveApiProvider)
+                            .setAccess(
+                              token,
+                              permission: permission,
+                              audience: audience,
+                            );
                         if (context.mounted) Navigator.pop(context);
                         ref.invalidate(liveSetlistProvider(token));
                       } on LiveException catch (error) {
@@ -476,11 +634,7 @@ class LiveSetlistScreen extends ConsumerWidget {
     );
   }
 
-  void _showAddSongSheet(
-    BuildContext context,
-    WidgetRef ref,
-    String token,
-  ) {
+  void _showAddSongSheet(BuildContext context, WidgetRef ref, String token) {
     var query = '';
     showModalBottomSheet<void>(
       context: context,
@@ -507,58 +661,59 @@ class LiveSetlistScreen extends ConsumerWidget {
                 ),
                 Expanded(
                   child: library.when(
-                  loading: () => const Center(
-                    child: CircularProgressIndicator(),
-                  ),
-                  error: (error, stack) =>
-                      Center(child: Text('Could not load library: $error')),
-                  data: (songs) {
-                    final term = query.trim().toLowerCase();
-                    final matches = songs.where((item) {
-                      if (term.isEmpty) return true;
-                      return item.song.title.toLowerCase().contains(term) ||
-                          item.song.artist.toLowerCase().contains(term);
-                    }).toList();
-                    if (matches.isEmpty) {
-                      return const Center(
-                        child: Text('No songs match that search.'),
-                      );
-                    }
-                    return ListView.builder(
-                      itemCount: matches.length,
-                      itemBuilder: (context, index) {
-                        final song = matches[index].song;
-                        return ListTile(
-                          title: Text(song.title),
-                          subtitle: Text(
-                            song.artist.isEmpty ? 'Unknown artist' : song.artist,
-                          ),
-                          onTap: () async {
-                            try {
-                              await ref
-                                  .read(liveApiProvider)
-                                  .addItem(token, CplSong.fromLocal(song));
-                              if (context.mounted) Navigator.pop(context);
-                            } on LiveException catch (error) {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(error.message)),
-                                );
-                              }
-                            }
-                          },
+                    loading: () =>
+                        const Center(child: CircularProgressIndicator()),
+                    error: (error, stack) =>
+                        Center(child: Text('Could not load library: $error')),
+                    data: (songs) {
+                      final term = query.trim().toLowerCase();
+                      final matches = songs.where((item) {
+                        if (term.isEmpty) return true;
+                        return item.song.title.toLowerCase().contains(term) ||
+                            item.song.artist.toLowerCase().contains(term);
+                      }).toList();
+                      if (matches.isEmpty) {
+                        return const Center(
+                          child: Text('No songs match that search.'),
                         );
-                      },
-                    );
-                  },
+                      }
+                      return ListView.builder(
+                        itemCount: matches.length,
+                        itemBuilder: (context, index) {
+                          final song = matches[index].song;
+                          return ListTile(
+                            title: Text(song.title),
+                            subtitle: Text(
+                              song.artist.isEmpty
+                                  ? 'Unknown artist'
+                                  : song.artist,
+                            ),
+                            onTap: () async {
+                              try {
+                                await ref
+                                    .read(liveApiProvider)
+                                    .addItem(token, CplSong.fromLocal(song));
+                                if (context.mounted) Navigator.pop(context);
+                              } on LiveException catch (error) {
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text(error.message)),
+                                  );
+                                }
+                              }
+                            },
+                          );
+                        },
+                      );
+                    },
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      );
-    },
-  );
+        );
+      },
+    );
   }
 
   void _showItemSheet(
@@ -593,9 +748,8 @@ class LiveSetlistScreen extends ConsumerWidget {
           children: [
             Text(
               editable ? 'Edit song' : 'Add a comment',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -659,21 +813,22 @@ class LiveSetlistScreen extends ConsumerWidget {
                 onPressed: () async {
                   final parsedCapo = int.tryParse(capo.text.trim()) ?? 0;
                   try {
-                    await ref.read(liveApiProvider).updateItem(
-                      item,
-                      note: note.text,
-                      body: editable ? body.text : null,
-                      originalKey: editable ? key.text : null,
-                      title: editable ? title.text : null,
-                      artist: editable ? artist.text : null,
-                      capo: editable ? parsedCapo.clamp(0, 12) : null,
-                    );
+                    await ref
+                        .read(liveApiProvider)
+                        .updateItem(
+                          item,
+                          note: note.text,
+                          body: editable ? body.text : null,
+                          originalKey: editable ? key.text : null,
+                          title: editable ? title.text : null,
+                          artist: editable ? artist.text : null,
+                          capo: editable ? parsedCapo.clamp(0, 12) : null,
+                        );
                     if (context.mounted) Navigator.pop(context);
                   } on LiveException catch (error) {
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(error.message)),
-                      );
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(SnackBar(content: Text(error.message)));
                     }
                   }
                 },
@@ -713,11 +868,515 @@ class LiveSetlistScreen extends ConsumerWidget {
       await ref.read(liveApiProvider).deleteItem(item.id);
     } on LiveException catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.message)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
       }
     }
+  }
+}
+
+/// Newest-first timeline of who changed what on this link.
+class _HistorySheet extends ConsumerWidget {
+  const _HistorySheet({required this.token});
+
+  final String token;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final activityAsync = ref.watch(liveActivityProvider(token));
+
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.75,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'History',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'Every change to this live setlist, newest first.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: activityAsync.when(
+              loading: () => const Center(
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              error: (error, stack) => Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'Could not load history. $error',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+              data: (activity) {
+                if (activity.isEmpty) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        'No changes yet. Adds, edits and removals will show '
+                        'up here.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  );
+                }
+                final newestFirst = activity.reversed.toList(growable: false);
+                return ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                  itemCount: newestFirst.length,
+                  itemBuilder: (context, index) =>
+                      _ActivityRow(activity: newestFirst[index]),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActivityRow extends StatelessWidget {
+  const _ActivityRow({required this.activity});
+
+  final LiveActivity activity;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final actor = activity.actorName.isEmpty ? 'Someone' : activity.actorName;
+    final detail = activity.detail.trim();
+    final quoted = detail.isEmpty ? '' : ' "$detail"';
+    final (icon, phrase) = switch (activity.action) {
+      'added' => (Icons.add_circle_outline, '$actor added$quoted'),
+      'edited' => (Icons.edit_outlined, '$actor edited$quoted'),
+      'noted' => (
+        Icons.sticky_note_2_outlined,
+        '$actor changed the note on$quoted',
+      ),
+      'removed' => (Icons.remove_circle_outline, '$actor removed$quoted'),
+      'reordered' => (Icons.swap_vert, '$actor reordered the set'),
+      _ => (Icons.history, '$actor updated the setlist'),
+    };
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 19, color: theme.colorScheme.onSurfaceVariant),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(phrase, style: const TextStyle(fontSize: 13)),
+                const SizedBox(height: 1),
+                Text(
+                  relativeTime(activity.createdAt),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Setlist discussion and per-song threads share this sheet. [itemId] is null
+/// for the whole-setlist discussion.
+class _CommentSheet extends ConsumerStatefulWidget {
+  const _CommentSheet({
+    required this.token,
+    required this.itemId,
+    required this.title,
+    required this.canComment,
+  });
+
+  final String token;
+  final String? itemId;
+  final String title;
+  final bool canComment;
+
+  @override
+  ConsumerState<_CommentSheet> createState() => _CommentSheetState();
+}
+
+class _CommentSheetState extends ConsumerState<_CommentSheet> {
+  final TextEditingController _composer = TextEditingController();
+  final FocusNode _composerFocus = FocusNode();
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    _composer.dispose();
+    _composerFocus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final body = _composer.text.trim();
+    if (body.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    try {
+      await ref
+          .read(liveApiProvider)
+          .addComment(widget.token, itemId: widget.itemId, body: body);
+      if (!mounted) return;
+      _composer.clear();
+      _composerFocus.unfocus();
+      setState(() => _sending = false);
+    } on LiveException catch (error) {
+      if (!mounted) return;
+      setState(() => _sending = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _sending = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not post that comment.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final signedIn =
+        ref.watch(signedInProvider).value ??
+        ref.read(authGatewayProvider).isSignedIn;
+    final currentUserId = ref.read(authGatewayProvider).currentUserId;
+    final commentsAsync = ref.watch(liveCommentsProvider(widget.token));
+    final comments = (commentsAsync.value ?? const <LiveComment>[])
+        .where((comment) => comment.itemId == widget.itemId)
+        .toList(growable: false);
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final sheetHeight = (MediaQuery.sizeOf(context).height * 0.75 - keyboard)
+        .clamp(260.0, MediaQuery.sizeOf(context).height);
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboard),
+      child: SizedBox(
+        height: sheetHeight,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.itemId == null ? 'Setlist discussion' : widget.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    comments.isEmpty
+                        ? (widget.itemId == null
+                              ? 'Talk about the set as a whole.'
+                              : 'No comments on this song yet.')
+                        : '${comments.length} ${comments.length == 1 ? 'comment' : 'comments'}',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: commentsAsync.when(
+                loading: () => const Center(
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                error: (error, stack) => Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      'Could not load comments. $error',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+                data: (_) {
+                  if (comments.isEmpty) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Icon(
+                          Icons.forum_outlined,
+                          size: 38,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    );
+                  }
+                  return ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    itemCount: comments.length,
+                    itemBuilder: (context, index) {
+                      final comment = comments[index];
+                      return _CommentBubble(
+                        comment: comment,
+                        canManage: signedIn && comment.userId == currentUserId,
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 8, 12),
+              child: widget.canComment
+                  ? (signedIn
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _composer,
+                                  focusNode: _composerFocus,
+                                  enabled: !_sending,
+                                  minLines: 1,
+                                  maxLines: 4,
+                                  textCapitalization:
+                                      TextCapitalization.sentences,
+                                  decoration: const InputDecoration(
+                                    hintText: 'Write a comment',
+                                    isDense: true,
+                                  ),
+                                  onSubmitted: (_) => _send(),
+                                ),
+                              ),
+                              IconButton.filled(
+                                tooltip: 'Post comment',
+                                onPressed: _sending ? null : _send,
+                                icon: _sending
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.send, size: 19),
+                              ),
+                            ],
+                          )
+                        : SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.tonalIcon(
+                              onPressed: () => showSignInGate(context),
+                              icon: const Icon(Icons.login, size: 18),
+                              label: const Text('Sign in to comment'),
+                            ),
+                          ))
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Text(
+                        'This link is view-only.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CommentBubble extends ConsumerWidget {
+  const _CommentBubble({required this.comment, required this.canManage});
+
+  final LiveComment comment;
+  final bool canManage;
+
+  Future<void> _edit(BuildContext context, WidgetRef ref) async {
+    final controller = TextEditingController(text: comment.body);
+    final body = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Edit comment'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          minLines: 2,
+          maxLines: 5,
+          maxLength: 2000,
+          decoration: const InputDecoration(hintText: 'Comment'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (body == null || body.isEmpty || body == comment.body) return;
+    try {
+      await ref.read(liveApiProvider).updateComment(comment.id, body);
+    } on LiveException catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    }
+  }
+
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete comment?'),
+        content: const Text('This cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await ref.read(liveApiProvider).deleteComment(comment.id);
+    } on LiveException catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final author = comment.authorName.isEmpty ? 'Someone' : comment.authorName;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  author,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                relativeTime(comment.createdAt),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              if (comment.edited) ...[
+                const SizedBox(width: 4),
+                Text(
+                  '· edited',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontStyle: FontStyle.italic,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              const Spacer(),
+              if (canManage)
+                PopupMenuButton<String>(
+                  tooltip: 'Comment options',
+                  iconSize: 18,
+                  padding: EdgeInsets.zero,
+                  onSelected: (value) {
+                    if (value == 'edit') _edit(context, ref);
+                    if (value == 'delete') _delete(context, ref);
+                  },
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(
+                      value: 'edit',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.edit_outlined),
+                        title: Text('Edit'),
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.delete_outline),
+                        title: Text('Delete'),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(comment.body, style: const TextStyle(fontSize: 13.5)),
+        ],
+      ),
+    );
   }
 }
 

@@ -1,0 +1,103 @@
+---
+import Base from '../../layouts/Base.astro';
+---
+
+<Base
+  title="Opening your live setlist — ChordPlane"
+  description="Hands a live setlist link back to the ChordPlane app."
+  noindex={true}
+>
+  <section class="wrap confirm">
+    <div class="confirm-card">
+      <img class="mark" src="/logo.svg" alt="" width="46" height="46" />
+
+      <h1>Opening ChordPlane…</h1>
+      <p>If the app does not open automatically, use the button below.</p>
+
+      <a id="open-app" class="btn btn-primary" href="chordplane://">
+        Open ChordPlane
+      </a>
+
+      <p id="hint" class="hint">
+        Don't have the app?
+        <a href="/download/">Download ChordPlane</a>, then open this link again.
+      </p>
+    </div>
+  </section>
+
+  <style>
+    .confirm {
+      min-height: 68vh;
+      display: grid;
+      place-items: center;
+      padding-block: 56px;
+    }
+
+    .confirm-card {
+      width: 100%;
+      max-width: 430px;
+      padding: 30px 28px;
+      text-align: center;
+      background: var(--paper-raised);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+    }
+
+    .mark {
+      width: 46px;
+      height: 46px;
+      margin: 0 auto 18px;
+      display: block;
+    }
+
+    h1 {
+      font-size: 1.45rem;
+    }
+
+    p {
+      margin-top: 10px;
+      margin-bottom: 20px;
+      color: var(--ink-soft);
+      font-size: 0.95rem;
+    }
+
+    .confirm-card .btn {
+      width: 100%;
+    }
+
+    .hint {
+      margin-top: 16px;
+      margin-bottom: 0;
+      font-size: 0.8rem;
+      color: var(--ink-faint);
+    }
+  </style>
+
+  <script>
+    (function () {
+      const match = window.location.pathname.match(/^\/l\/([^/]+)\/?$/);
+      const token = match ? decodeURIComponent(match[1]) : '';
+      const openApp = document.getElementById(
+        'open-app'
+      ) as HTMLAnchorElement | null;
+      const hint = document.getElementById('hint');
+
+      if (!token) {
+        if (hint) {
+          hint.textContent =
+            'This link is missing its setlist token. Open the link from the person who shared it.';
+        }
+        return;
+      }
+
+      const target = 'chordplane://l/' + encodeURIComponent(token);
+      if (openApp) openApp.href = target;
+
+      // Hand off to the app immediately. The button above stays as a
+      // fallback for browsers that block the custom scheme.
+      requestAnimationFrame(function () {
+        window.location.replace(target);
+      });
+    })();
+  </script>
+</Base>

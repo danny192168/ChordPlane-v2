@@ -56,8 +56,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
       email: profile?.email,
     );
     final username = profile?.username.trim() ?? '';
-    final displayName =
-        profile?.displayName.trim().isNotEmpty == true
+    final displayName = profile?.displayName.trim().isNotEmpty == true
         ? profile!.displayName.trim()
         : localName;
     final heading = !signedIn
@@ -93,30 +92,47 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
             child: ProfileAvatar(seed: seed, size: 112, signedIn: signedIn),
           ),
           const SizedBox(height: 10),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Flexible(
-                child: Text(
-                  heading,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
+          // The invisible leading spacer balances the edit button, so the
+          // display name is centred against the screen instead of being
+          // pushed left by the icon.
+          Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width - 64,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(width: 32),
+                  Flexible(
+                    child: Text(
+                      heading,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
-                ),
+                  SizedBox(
+                    width: 32,
+                    height: 32,
+                    child: IconButton(
+                      tooltip: 'Edit display name',
+                      onPressed: () => showEditProfileSheet(context),
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 32,
+                        height: 32,
+                      ),
+                      icon: const Icon(Icons.edit_outlined, size: 17),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 2),
-              IconButton(
-                tooltip: 'Edit display name',
-                onPressed: () => showEditProfileSheet(context),
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-                icon: const Icon(Icons.edit_outlined, size: 17),
-              ),
-            ],
+            ),
           ),
           if (handle.isNotEmpty)
             Padding(
@@ -224,9 +240,8 @@ class _PublishedPanel extends ConsumerWidget {
         await ref.read(myUploadsProvider.future);
       },
       child: uploads.when(
-        loading: () => _scrollable(const Center(
-          child: CircularProgressIndicator(),
-        )),
+        loading: () =>
+            _scrollable(const Center(child: CircularProgressIndicator())),
         error: (error, _) => _scrollable(
           _PanelError(
             message: '$error',
@@ -292,9 +307,8 @@ class _FavoritesPanel extends ConsumerWidget {
         await ref.read(favoriteItemsProvider.future);
       },
       child: items.when(
-        loading: () => _scrollable(const Center(
-          child: CircularProgressIndicator(),
-        )),
+        loading: () =>
+            _scrollable(const Center(child: CircularProgressIndicator())),
         error: (error, _) => _scrollable(
           _PanelError(
             message: '$error',
@@ -339,9 +353,7 @@ Widget _scrollable(Widget child) {
   return LayoutBuilder(
     builder: (context, constraints) => ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      children: [
-        SizedBox(height: constraints.maxHeight - 1, child: child),
-      ],
+      children: [SizedBox(height: constraints.maxHeight - 1, child: child)],
     ),
   );
 }

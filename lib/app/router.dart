@@ -96,8 +96,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/song/:id',
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) =>
-            SongViewerScreen(songId: state.pathParameters['id']!),
+        builder: (context, state) => SongViewerScreen(
+          songId: state.pathParameters['id']!,
+          collection: state.uri.queryParameters['collection'],
+          artistSlug: state.uri.queryParameters['slug'],
+          artistFilter: state.uri.queryParameters['filter'],
+          setlistId: state.uri.queryParameters['setlist'],
+        ),
       ),
       GoRoute(
         path: '/published',
@@ -107,16 +112,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/community/:id',
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => CommunitySongScreen(
-          songId: state.pathParameters['id']!,
-        ),
+        builder: (context, state) =>
+            CommunitySongScreen(songId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: '/live/:token',
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => LiveSetlistScreen(
-          token: state.pathParameters['token']!,
-        ),
+        builder: (context, state) =>
+            LiveSetlistScreen(token: state.pathParameters['token']!),
       ),
       GoRoute(
         path: '/l/:token',
@@ -147,9 +150,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/online-artist/:artist',
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => OnlineArtistScreen(
-          artist: state.pathParameters['artist']!,
-        ),
+        builder: (context, state) =>
+            OnlineArtistScreen(artist: state.pathParameters['artist']!),
       ),
       GoRoute(
         path: '/profile',

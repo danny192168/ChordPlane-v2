@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/auth/auth_gateway.dart';
 import '../../../core/config/app_config.dart';
+import '../setlists/data/setlist_repository.dart';
 import '../live/data/live_setlist_api.dart';
 import 'cpl.dart';
 import 'cloud/auth_gate_sheet.dart';
@@ -207,6 +208,8 @@ class _ShareSheetState extends ConsumerState<_ShareSheet> {
             const Text('Guests can', style: TextStyle(fontSize: 12)),
             const SizedBox(height: 6),
             SegmentedButton<String>(
+              showSelectedIcon: false,
+              expandedInsets: EdgeInsets.zero,
               segments: const [
                 ButtonSegment(value: 'view', label: Text('View')),
                 ButtonSegment(value: 'comment', label: Text('Comment')),
@@ -220,6 +223,8 @@ class _ShareSheetState extends ConsumerState<_ShareSheet> {
             const Text('Who can open it', style: TextStyle(fontSize: 12)),
             const SizedBox(height: 6),
             SegmentedButton<String>(
+              showSelectedIcon: false,
+              expandedInsets: EdgeInsets.zero,
               segments: const [
                 ButtonSegment(value: 'anyone', label: Text('Anyone')),
                 ButtonSegment(value: 'signed_in', label: Text('Signed in')),
@@ -372,9 +377,8 @@ class _ShareSheetState extends ConsumerState<_ShareSheet> {
     );
   }
 
-  String get _liveLink => _liveToken == null
-      ? ''
-      : '${AppConfig.shareHost}/l/$_liveToken';
+  String get _liveLink =>
+      _liveToken == null ? '' : '${AppConfig.shareHost}/l/$_liveToken';
 
   Future<void> _createLiveLink() async {
     if (!ref.read(authGatewayProvider).isSignedIn) {
@@ -383,14 +387,22 @@ class _ShareSheetState extends ConsumerState<_ShareSheet> {
     }
     setState(() => _busy = true);
     try {
-      final created = await ref.read(liveApiProvider).create(
-        title: bundle.title,
-        songs: bundle.songs,
-        permission: _permission,
-        audience: _audience,
-      );
+      final created = await ref
+          .read(liveApiProvider)
+          .create(
+            title: bundle.title,
+            songs: bundle.songs,
+            permission: _permission,
+            audience: _audience,
+          );
       if (!mounted) return;
       setState(() => _liveToken = created.token);
+      final localId = widget.localId;
+      if (localId != null && bundle.kind == CplKind.setlist) {
+        await ref
+            .read(setlistRepositoryProvider)
+            .rememberLiveLink(localId, created.token, title: bundle.title);
+      }
     } on LiveException catch (error) {
       _snack(error.message);
     } catch (error) {
@@ -437,9 +449,8 @@ class _ShareSheetState extends ConsumerState<_ShareSheet> {
 
   void _snack(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// Closes the sheet and opens the older, frozen snapshot links screen.
