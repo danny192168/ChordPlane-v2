@@ -11,7 +11,12 @@ const jsonLd = {
       '@type': 'Organization',
       '@id': 'https://chordplane.citcs.site/#organization',
       name: 'ChordPlane',
+      alternateName: 'ChordPlane app',
       url: 'https://chordplane.citcs.site/',
+      description:
+        'ChordPlane is a guitar-first chord and lyric songbook for Android. It keeps chords above the lyrics, transposes songs into any key, shows chord voicings, and builds shareable set lists, all stored on the device.',
+      disambiguatingDescription:
+        'Android guitar chord and lyric songbook app; not related to aerospace "chord plane" terminology.',
       logo: 'https://chordplane.citcs.site/icon-512.png',
       sameAs: ['https://github.com/danny192168/ChordPlane-v2'],
     },
@@ -20,21 +25,31 @@ const jsonLd = {
       '@id': 'https://chordplane.citcs.site/#website',
       url: 'https://chordplane.citcs.site/',
       name: 'ChordPlane',
+      alternateName: 'ChordPlane website',
       inLanguage: 'en',
+      description:
+        'Official website for the ChordPlane Android chord and lyric songbook app.',
       publisher: { '@id': 'https://chordplane.citcs.site/#organization' },
     },
     {
       '@type': 'SoftwareApplication',
       '@id': 'https://chordplane.citcs.site/#app',
       name: 'ChordPlane',
+      alternateName: 'ChordPlane Android app',
       applicationCategory: 'MultimediaApplication',
+      applicationSubCategory: 'MusicApplication',
       operatingSystem: 'Android 7.0+',
       url: 'https://chordplane.citcs.site/download/',
       downloadUrl:
         'https://github.com/danny192168/ChordPlane-v2/releases/latest/download/chordplane-latest.apk',
       description:
         'A guitar-first chord and lyric songbook. Chords sit above the lyrics, songs transpose into any key, and everything stays on your device.',
+      disambiguatingDescription:
+        'Android app for reading and transposing guitar chord sheets offline.',
       image: 'https://chordplane.citcs.site/og.png',
+      screenshot: 'https://chordplane.citcs.site/og.png',
+      author: { '@id': 'https://chordplane.citcs.site/#organization' },
+      publisher: { '@id': 'https://chordplane.citcs.site/#organization' },
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
     },
   ],
@@ -49,6 +64,7 @@ const jsonLd = {
   <section class="wrap hero">
     <div class="hero-inner">
       <div class="hero-rule" aria-hidden="true"></div>
+      <p class="screen-kicker">ChordPlane for Android</p>
       <h1>Your set list, ready <em>before the first chord.</em></h1>
       <p class="lede">
         ChordPlane keeps chords above the words they belong to, moves a song

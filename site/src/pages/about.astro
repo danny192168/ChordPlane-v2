@@ -1,0 +1,109 @@
+---
+import Base from '../layouts/Base.astro';
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'AboutPage',
+      '@id': 'https://chordplane.citcs.site/about/#page',
+      url: 'https://chordplane.citcs.site/about/',
+      name: 'About ChordPlane',
+      description:
+        'What ChordPlane is: a guitar-first chord and lyric songbook for Android, made by an independent developer.',
+      isPartOf: { '@id': 'https://chordplane.citcs.site/#website' },
+    },
+    {
+      '@type': 'Organization',
+      '@id': 'https://chordplane.citcs.site/#organization',
+      name: 'ChordPlane',
+      alternateName: 'ChordPlane app',
+      url: 'https://chordplane.citcs.site/',
+      description:
+        'ChordPlane is a guitar-first chord and lyric songbook for Android. It keeps chords above the lyrics, transposes songs into any key, shows chord voicings, and builds shareable set lists, all stored on the device.',
+      sameAs: ['https://github.com/danny192168/ChordPlane-v2'],
+    },
+    {
+      '@type': 'SoftwareApplication',
+      '@id': 'https://chordplane.citcs.site/#app',
+      name: 'ChordPlane',
+      alternateName: 'ChordPlane Android app',
+      applicationCategory: 'MultimediaApplication',
+      applicationSubCategory: 'MusicApplication',
+      operatingSystem: 'Android 7.0+',
+      url: 'https://chordplane.citcs.site/download/',
+      downloadUrl:
+        'https://github.com/danny192168/ChordPlane-v2/releases/latest/download/chordplane-latest.apk',
+      description:
+        'A guitar-first chord and lyric songbook. Chords sit above the lyrics, songs transpose into any key, and everything stays on your device.',
+      author: { '@id': 'https://chordplane.citcs.site/#organization' },
+      publisher: { '@id': 'https://chordplane.citcs.site/#organization' },
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    },
+  ],
+};
+---
+
+<Base
+  title="About ChordPlane — a guitar chord and lyric songbook for Android"
+  description="ChordPlane is an Android app for reading, transposing and sharing guitar chord sheets offline. Learn what it is and how it works."
+  jsonLd={jsonLd}
+>
+  <section class="wrap page-head">
+    <h1>What ChordPlane is</h1>
+    <p>
+      ChordPlane is a guitar-first chord and lyric songbook for Android. It is
+      an app you install on your phone, not a website or a service. It keeps
+      chords above the lyrics they belong to, transposes a song into any key,
+      shows chord voicings while you play, and builds set lists you can share as
+      a QR code, link or file.
+    </p>
+  </section>
+
+  <div class="wrap">
+    <div class="prose">
+      <h2>ChordPlane is an Android app</h2>
+      <p>
+        ChordPlane runs on Android 7.0 and newer. It is free to download and
+        install from the GitHub release page as an APK. There is no App Store,
+        Play Store listing or paid tier at this time.
+      </p>
+
+      <h2>What ChordPlane does</h2>
+      <ul>
+        <li>Reads ChordPro, plain chord rows and angle-wrapped chord groups.</li>
+        <li>Transposes songs from −11 to +11 semitones, moving every chord, diagram and capo hint together.</li>
+        <li>Shows guitar and ukulele voicing diagrams, drawn on the device.</li>
+        <li>Builds and reorders set lists, and copies the running order to the clipboard.</li>
+        <li>Shares a song or set list as a file, a link or a QR code.</li>
+      </ul>
+
+      <h2>What ChordPlane does not do</h2>
+      <p>
+        ChordPlane is local first. Songs, set lists and settings live in a
+        database on the device. Nothing is uploaded, synced or backed up by
+        ChordPlane unless you explicitly create a share link. There are no
+        adverts, no analytics and no tracking on the app or on this website.
+      </p>
+
+      <h2>Who makes ChordPlane</h2>
+      <p>
+        ChordPlane is built by an independent developer and is open source on
+        GitHub at
+        <a href="https://github.com/danny192168/ChordPlane-v2" rel="noopener">
+          github.com/danny192168/ChordPlane-v2
+        </a>.
+        Bug reports and feature requests are welcome there.
+      </p>
+
+      <h2>ChordPlane and this website</h2>
+      <p>
+        This site at <code>chordplane.citcs.site</code> is the official website
+        for the ChordPlane app. It hosts download links, install instructions,
+        short guides (ChordPro, transposing, offline chords, setlist sharing,
+        ukulele chords) and the privacy and terms pages. The app itself does not
+        require this website to run.
+      </p>
+    </div>
+  </div>
+</Base>

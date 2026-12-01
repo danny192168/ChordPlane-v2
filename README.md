@@ -1,4 +1,4 @@
-# ChordPlane
+# [ChordPlane](https://chordplane.citcs.site)
 
 A guitar-first chord and lyric songbook for iOS and Android. Songs are stored in
 [ChordPro](https://www.chordpro.org/) and live on the device; the cloud is a
