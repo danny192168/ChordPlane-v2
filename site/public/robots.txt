@@ -4,7 +4,9 @@ Allow: /
 # Shared sheets are public to anyone with the link, but they are not meant to
 # show up in search results.
 Disallow: /s/
+Disallow: /l/
 Disallow: /auth/
+Disallow: /open-live/
 Disallow: /viewer/
 Disallow: /og/
 

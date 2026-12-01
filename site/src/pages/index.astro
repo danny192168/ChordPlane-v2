@@ -6,16 +6,38 @@ import Sheet from '../components/Sheet.astro';
 
 const jsonLd = {
   '@context': 'https://schema.org',
-  '@type': 'SoftwareApplication',
-  name: 'ChordPlane',
-  applicationCategory: 'MultimediaApplication',
-  operatingSystem: 'Android 7.0+',
-  url: 'https://chordplane.citcs.site/download/',
-  downloadUrl:
-    'https://github.com/danny192168/ChordPlane-v2/releases/latest/download/chordplane-latest.apk',
-  description:
-    'A guitar-first chord and lyric songbook. Chords sit above the lyrics, songs transpose into any key, and everything stays on your device.',
-  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  '@graph': [
+    {
+      '@type': 'Organization',
+      '@id': 'https://chordplane.citcs.site/#organization',
+      name: 'ChordPlane',
+      url: 'https://chordplane.citcs.site/',
+      logo: 'https://chordplane.citcs.site/icon-512.png',
+      sameAs: ['https://github.com/danny192168/ChordPlane-v2'],
+    },
+    {
+      '@type': 'WebSite',
+      '@id': 'https://chordplane.citcs.site/#website',
+      url: 'https://chordplane.citcs.site/',
+      name: 'ChordPlane',
+      inLanguage: 'en',
+      publisher: { '@id': 'https://chordplane.citcs.site/#organization' },
+    },
+    {
+      '@type': 'SoftwareApplication',
+      '@id': 'https://chordplane.citcs.site/#app',
+      name: 'ChordPlane',
+      applicationCategory: 'MultimediaApplication',
+      operatingSystem: 'Android 7.0+',
+      url: 'https://chordplane.citcs.site/download/',
+      downloadUrl:
+        'https://github.com/danny192168/ChordPlane-v2/releases/latest/download/chordplane-latest.apk',
+      description:
+        'A guitar-first chord and lyric songbook. Chords sit above the lyrics, songs transpose into any key, and everything stays on your device.',
+      image: 'https://chordplane.citcs.site/og.png',
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    },
+  ],
 };
 ---
 
