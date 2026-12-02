@@ -28,12 +28,29 @@ const {
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
 const ogImage = new URL('/og.png', Astro.site).href;
 
-// GTM is opt-in through the build environment: no ID, no tag, no requests.
-// Set PUBLIC_GTM_ID in Vercel (Production only) to enable it.
-const configuredGtmId = import.meta.env.PUBLIC_GTM_ID;
-const gtmId =
-  typeof configuredGtmId === 'string' && /^GTM-[A-Z0-9]+$/.test(configuredGtmId.trim())
-    ? configuredGtmId.trim()
+// GTM container for the deployed production site. The ID is public: it appears
+// in the page source either way. Keeping it here means a misconfigured build
+// environment cannot silently switch analytics off.
+const PRODUCTION_GTM_ID = 'GTM-PN8TW7XV';
+
+const isGtmId = (value: unknown): value is string =>
+  typeof value === 'string' && /^GTM-[A-Z0-9]+$/.test(value.trim());
+
+// PUBLIC_GTM_ID overrides; production falls back to the container above.
+// Previews, local dev and any non-Vercel build stay clean unless it is set.
+// process.env is read here, at build time in Node; it never reaches the client.
+const configuredGtmId = process.env.PUBLIC_GTM_ID;
+const vercelEnv = process.env.VERCEL_ENV;
+const onVercel = Boolean(process.env.VERCEL);
+// If Vercel reports a build but not which environment, treat it as production:
+// analytics on a preview is a nuisance, analytics missing in production is a
+// silent failure.
+const productionBuild = vercelEnv === 'production' || (onVercel && vercelEnv === undefined);
+
+const gtmId = isGtmId(configuredGtmId)
+  ? configuredGtmId.trim()
+  : productionBuild
+    ? PRODUCTION_GTM_ID
     : undefined;
 const useAnalytics = analytics && Boolean(gtmId);
 
