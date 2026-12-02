@@ -10,11 +10,34 @@ interface Props {
   noindex?: boolean;
   /** Optional JSON-LD object rendered into the head. */
   jsonLd?: Record<string, unknown>;
+  /**
+   * Load Google Tag Manager on this page. Defaults to true, but is skipped
+   * automatically when PUBLIC_GTM_ID is unset or malformed. Pages whose URL can
+   * carry a secret (auth codes, share tokens) must opt out.
+   */
+  analytics?: boolean;
 }
 
-const { title, description, noindex = false, jsonLd } = Astro.props;
+const {
+  title,
+  description,
+  noindex = false,
+  jsonLd,
+  analytics = true,
+} = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
 const ogImage = new URL('/og.png', Astro.site).href;
+
+// GTM is opt-in through the build environment: no ID, no tag, no requests.
+// Set PUBLIC_GTM_ID in Vercel (Production only) to enable it.
+const configuredGtmId = import.meta.env.PUBLIC_GTM_ID;
+const gtmId =
+  typeof configuredGtmId === 'string' && /^GTM-[A-Z0-9]+$/.test(configuredGtmId.trim())
+    ? configuredGtmId.trim()
+    : undefined;
+const useAnalytics = analytics && Boolean(gtmId);
+
+const gtmHeadScript = `(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!=='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${gtmId ?? ''}');`;
 ---
 
 <!doctype html>
@@ -23,6 +46,8 @@ const ogImage = new URL('/og.png', Astro.site).href;
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
+
+    {useAnalytics && <script is:inline set:html={gtmHeadScript} />}
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
@@ -87,6 +112,17 @@ const ogImage = new URL('/og.png', Astro.site).href;
     {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
   </head>
   <body>
+    {useAnalytics && (
+      <noscript>
+        <iframe
+          src={`https://www.googletagmanager.com/ns.html?id=${gtmId}`}
+          height="0"
+          width="0"
+          style="display:none;visibility:hidden"
+          title="Google Tag Manager"
+        />
+      </noscript>
+    )}
     <a class="skip" href="#main">Skip to content</a>
     <Header />
     <main id="main">
