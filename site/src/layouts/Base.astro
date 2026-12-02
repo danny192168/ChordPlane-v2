@@ -36,16 +36,14 @@ const PRODUCTION_GTM_ID = 'GTM-PN8TW7XV';
 const isGtmId = (value: unknown): value is string =>
   typeof value === 'string' && /^GTM-[A-Z0-9]+$/.test(value.trim());
 
-// PUBLIC_GTM_ID overrides; production falls back to the container above.
-// Previews, local dev and any non-Vercel build stay clean unless it is set.
+// PUBLIC_GTM_ID is supplied by the deploy workflow; the CI check is a safety
+// net so a missing variable cannot silently switch analytics off. The site is
+// built by .github/workflows/deploy-web-viewer.yml and published as static
+// files, so Vercel never runs this build and its env vars never apply. Local
+// builds leave CI unset, which keeps `npm run build` clean.
 // process.env is read here, at build time in Node; it never reaches the client.
 const configuredGtmId = process.env.PUBLIC_GTM_ID;
-const vercelEnv = process.env.VERCEL_ENV;
-const onVercel = Boolean(process.env.VERCEL);
-// If Vercel reports a build but not which environment, treat it as production:
-// analytics on a preview is a nuisance, analytics missing in production is a
-// silent failure.
-const productionBuild = vercelEnv === 'production' || (onVercel && vercelEnv === undefined);
+const productionBuild = process.env.CI === 'true';
 
 const gtmId = isGtmId(configuredGtmId)
   ? configuredGtmId.trim()

@@ -32,6 +32,12 @@ jobs:
           cache-dependency-path: site/package-lock.json
 
       - name: Build marketing site
+        env:
+          # The container ID is public and appears in the generated HTML. The
+          # build runs here in Actions, not on Vercel, so this is the only place
+          # the ID can be supplied. Override with a repository variable if the
+          # container ever changes.
+          PUBLIC_GTM_ID: ${{ vars.PUBLIC_GTM_ID || 'GTM-PN8TW7XV' }}
         run: |
           cd site
           npm ci

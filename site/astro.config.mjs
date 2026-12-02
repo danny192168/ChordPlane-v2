@@ -5,7 +5,7 @@ import sitemap from '@astrojs/sitemap';
 // silently loses it can be diagnosed without guessing. Safe to log: the ID is
 // public and appears in the generated HTML.
 console.log('[site] PUBLIC_GTM_ID =', JSON.stringify(process.env.PUBLIC_GTM_ID ?? null));
-console.log('[site] VERCEL_ENV =', JSON.stringify(process.env.VERCEL_ENV ?? null));
+console.log('[site] CI =', JSON.stringify(process.env.CI ?? null));
 
 // The marketing site and the auth landing page. The Flutter web viewer is
 // built separately into /viewer/ and reached through the /s/* rewrite that
