@@ -14,7 +14,7 @@ const jsonLd = {
       alternateName: 'ChordPlane app',
       url: 'https://chordplane.citcs.site/',
       description:
-        'ChordPlane is a guitar-first chord and lyric songbook for Android. It keeps chords above the lyrics, transposes songs into any key, shows chord voicings, and builds shareable set lists, all stored on the device.',
+        'ChordPlane helps musicians keep chord sheets and lyrics together, organize songs into setlists, and share them with bandmates.',
       disambiguatingDescription:
         'Android guitar chord and lyric songbook app; not related to aerospace "chord plane" terminology.',
       logo: 'https://chordplane.citcs.site/icon-512.png',
@@ -43,9 +43,9 @@ const jsonLd = {
       downloadUrl:
         'https://github.com/danny192168/ChordPlane-v2/releases/latest/download/chordplane-latest.apk',
       description:
-        'A guitar-first chord and lyric songbook. Chords sit above the lyrics, songs transpose into any key, and everything stays on your device.',
+        'A songbook for musicians to organize chord sheets, transpose songs, and share setlists for rehearsals and jam sessions.',
       disambiguatingDescription:
-        'Android app for reading and transposing guitar chord sheets offline.',
+        'Android app for reading and organizing chord sheets offline.',
       image: 'https://chordplane.citcs.site/og.png',
       screenshot: 'https://chordplane.citcs.site/og.png',
       author: { '@id': 'https://chordplane.citcs.site/#organization' },
@@ -57,21 +57,20 @@ const jsonLd = {
 ---
 
 <Base
-  title="ChordPlane — a guitar-first chord and lyric songbook"
-  description="ChordPlane is a guitar-first chord and lyric songbook for Android: chords above lyrics, transpose in any key, chord diagrams and shareable set lists. Songs stay on your device."
+  title="ChordPlane — songs and setlists for musicians"
+  description="Keep chord sheets and lyrics together, organize songs into setlists, and share them with your band. ChordPlane works offline on Android."
   jsonLd={jsonLd}
 >
   <section class="wrap hero">
     <div class="hero-inner">
       <div class="hero-rule" aria-hidden="true"></div>
       <p class="screen-kicker">ChordPlane for Android</p>
-      <h1>Your set list, ready <em>before the first chord.</em></h1>
+      <h1>Your songs, ready <em>for the next jam.</em></h1>
       <p class="lede">
-        ChordPlane keeps chords above the words they belong to, moves a song
-        into any key without turning it unreadable, shows the voicing while you
-        play, and sends a whole set list to bandmates as a QR code, link or file.
-        The library is a file on your phone; the cloud only appears when you
-        choose to share.
+        Keep chord sheets and lyrics together in one song library. Add songs
+        shared by other musicians, then organize them into setlists and send
+        the running order to your band. Everyone can check the chords and key
+        before the next song starts.
       </p>
 
       <div class="actions">
@@ -103,47 +102,47 @@ const jsonLd = {
 
   <section class="section wrap" id="features" aria-labelledby="features-title">
     <div class="section-head">
-      <h2 id="features-title">Built for the way you actually play.</h2>
+      <h2 id="features-title">Everything you need for the song.</h2>
       <p>
-        No account wall, no sync spinner, no menu between you and the song.
+        Keep your songs organized, make them easier to play, and share them
+        with the people you play with.
       </p>
     </div>
 
     <div class="feature-grid">
       <article>
-        <h3>Sheets you already have</h3>
+        <h3>Bring your own songs</h3>
         <p>
-          Paste ChordPro, a plain chord row, or a list copied from a message.
-          ChordPlane keeps the sections, the capo and the tempo.
+          Add your own chord sheets or import ones shared by other musicians.
+          ChordPlane keeps chords, lyrics, sections, capo and tempo together.
         </p>
       </article>
       <article>
-        <h3>Transpose without rewriting</h3>
+        <h3>Play in a comfortable key</h3>
         <p>
-          Shift a song from −11 to +11 semitones. Every chord, diagram and capo
-          hint moves together, and the lyric line stays where it was.
+          Change a song's key in a tap. Chords and diagrams update while the
+          lyrics stay easy to follow.
         </p>
       </article>
       <article>
-        <h3>Voicings on the device</h3>
+        <h3>Chord shapes when you need them</h3>
         <p>
-          Tap any chord for guitar or ukulele shapes. The diagrams are drawn
-          locally, so they work offline and at any text size.
+          Tap a chord to see its guitar or ukulele fingering. Diagrams work
+          offline, right alongside the song.
         </p>
       </article>
       <article>
-        <h3>Set lists that keep order</h3>
+        <h3>Setlists in playing order</h3>
         <p>
-          Group songs, drag them into the running order, and open the next one
-          with a tap. Nothing here needs a connection.
+          Group songs for a jam, rehearsal or gig. Put them in order and move
+          to the next song as you play.
         </p>
       </article>
       <article>
-        <h3>Send the set to everyone else</h3>
+        <h3>Share songs with your band</h3>
         <p>
-          Share a whole set list as a QR code, a link, or a <code>.cpl</code> file.
-          Bandmates get the running order and the chords — not your library.
-          Cloud links are optional and can be deleted later.
+          Send a song or a whole setlist by QR code, link or file. Your band
+          gets the songs you chose, not your entire library.
         </p>
       </article>
     </div>
@@ -151,17 +150,16 @@ const jsonLd = {
 
   <section class="section wrap import-section" aria-labelledby="import-title">
     <div class="import-copy">
-      <h2 id="import-title">The sheets you already have still work.</h2>
+      <h2 id="import-title">Bring in a chord sheet. Make it yours.</h2>
       <p style="margin-top: 14px; color: var(--ink-soft)">
-        Bring a lead sheet with bracketed chords, a plain-text chord row, a
-        ChordPro export from another app, or a set list copied out of a
-        message. ChordPlane detects the format, keeps the sections, and lays it
-        out as something you can play from.
+        Start with a song another musician shared, import a ChordPro file, or
+        paste in a chord sheet from a message. ChordPlane lays it out clearly
+        and keeps the song ready for your next session.
       </p>
       <ul class="import-list">
-        <li>ChordPro (<code>[G]</code>) and plain chord rows</li>
-        <li>Section labels, repeats, capo and tempo</li>
-        <li>Nothing is uploaded in order to read it</li>
+        <li>Import ChordPro and common plain-text chord sheets</li>
+        <li>Keep sections, capo and tempo with the song</li>
+        <li>Read your library offline on your device</li>
       </ul>
       <a class="text-link" href="/download/">Install it and paste a sheet →</a>
     </div>
@@ -173,13 +171,13 @@ const jsonLd = {
 
   <section class="section wrap" aria-labelledby="privacy-title">
     <div class="section-head">
-      <h2 id="privacy-title">Nothing leaves the phone unless you share it.</h2>
+      <h2 id="privacy-title">Your song library stays yours.</h2>
     </div>
 
     <div class="statement">
       <p>
-        No adverts, no background sync, and no analytics inside the app. Your
-        library is a database file on your device, and it stays there.
+        Your songs are stored on your device and work offline. When you share
+        a song or setlist, only the items you choose are sent.
       </p>
       <footer>
         <a class="text-link" href="/privacy/">Read the full privacy note →</a>
@@ -188,12 +186,11 @@ const jsonLd = {
 
     <ul class="privacy-points">
       <li>
-        An account is optional. It exists so a share link can be traced back to
-        you and deleted later.
+        You can use the app without an account. Sign in only if you want to
+        create and manage cloud share links.
       </li>
       <li>
-        A share link stores exactly the song or set list you sent, not the rest
-        of your library.
+        A share contains only the song or setlist you selected.
       </li>
       <li>
         Google sign-in receives only your email address, name and profile
@@ -206,8 +203,7 @@ const jsonLd = {
     <div class="section-head">
       <h2 id="guides-title">Short guides for the way you play.</h2>
       <p>
-        Chord formats, keys, setlists and sharing — explained without the
-        marketing copy.
+        Simple guides to importing, transposing and sharing your songs.
       </p>
     </div>
     <div class="feature-grid">
@@ -237,10 +233,10 @@ const jsonLd = {
   <section class="wrap" style="padding-block: clamp(44px, 6vw, 80px)" aria-labelledby="get-title">
     <div class="get-card">
       <div>
-        <h2 id="get-title">Ready before the downbeat.</h2>
+        <h2 id="get-title">Take your songbook to the next jam.</h2>
         <p>
-          ChordPlane installs from a signed APK, straight from the releases
-          page. Updates install over the old build and keep your songs.
+          Download ChordPlane for Android and bring your songs and setlists
+          with you. Updates keep the library on your device.
         </p>
       </div>
       <div class="get-actions">
