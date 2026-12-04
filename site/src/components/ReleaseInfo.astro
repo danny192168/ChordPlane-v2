@@ -2,10 +2,14 @@
 // Live release information for the download button. Everything here degrades
 // to a working link when the GitHub API is unavailable or rate-limited; the
 // script only ever adds detail, it never removes the ability to download.
+import { readFileSync } from 'node:fs';
+
+const pubspec = readFileSync(new URL('../../../pubspec.yaml', import.meta.url), 'utf8');
+const appVersion = pubspec.match(/^version:\s*([^\s+]+)/m)?.[1] ?? 'unknown';
 ---
 
 <p id="release-meta" class="release-meta">
-  Android 7.0+ · signed release build
+  ChordPlane {appVersion} · Android 7.0+ · signed release build
 </p>
 <p id="release-pending" class="release-meta" hidden>
   The first public build is not up yet — check back shortly, or look at the
@@ -33,7 +37,6 @@
         btn.removeAttribute('href');
       }
       pending.hidden = false;
-      meta.hidden = true;
       checksum.hidden = true;
     }
 
